@@ -146,3 +146,14 @@ def test_read_jsonl_skips_malformed_lines(tmp_path):
 
 def test_read_jsonl_returns_empty_for_missing_file(tmp_path):
     assert dashboard._read_jsonl(tmp_path / "missing.jsonl") == []
+
+
+def test_page_survives_undecodable_user_agent(tmp_path):
+    import json
+    req = tmp_path / "r.jsonl"
+    ua = "\udcff" + "bad"
+    lines = [{"ts": t, "source": "9.9.9.9", "method": "GET", "path": f"/p{t}",
+              "user_agent": ua, "decoy": False} for t in (1.0, 2.0)]
+    req.write_text("".join(json.dumps(l) + "\n" for l in lines))
+    out = dashboard._page(str(req), str(tmp_path / "a.jsonl"))
+    assert b"9.9.9.9" in out

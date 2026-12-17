@@ -9,6 +9,7 @@ let decoy traffic through to the origin or break a page.
 
 import logging
 import os
+import re
 import time
 
 from mirage.alerts import record_alert
@@ -19,6 +20,7 @@ from mirage.store import CanaryStore
 from mirage.traffic import record_request, redact_path
 
 log = logging.getLogger("mirage")
+_BASE_TAG = re.compile(r"<base\b", re.IGNORECASE)
 
 
 class Engine:
@@ -36,8 +38,11 @@ class Engine:
         clean = path.split("?", 1)[0]
         decoy_type = self.store.lookup(clean)
         reply = None
-        if decoy_type is not None and self.cfg.mode == "deceive":
-            reply = decoy_response(decoy_type)
+        # Canary paths exist only in Mirage, so answer them in every mode: a page
+        # served before a rollback to observe must not leak submissions upstream.
+        if decoy_type is not None:
+            status, ctype, body = decoy_response(decoy_type)
+            reply = (status, ctype, "" if method == "HEAD" else body)
         try:
             self._record(path, clean, method, source, user_agent, decoy_type)
         except Exception:
@@ -63,16 +68,34 @@ class Engine:
                 decoy=decoy_type is not None,
             )
 
-    def on_response(self, path: str, status: int, headers, body: str | None) -> str | None:
+    def wants_body(self, path: str, method: str, status: int, headers) -> bool:
+        """Decide from headers alone whether a response may be rewritten.
+
+        False means stream it straight through: never buffer downloads, event
+        streams or anything else Mirage won't touch.
+        """
+        if self.cfg.mode != "deceive" or method == "HEAD":
+            return False
+        if not should_inject(path, self.cfg.include_paths, self.cfg.exclude_paths):
+            return False
+        try:
+            declared = int(headers.get("content-length", "0"))
+        except ValueError:
+            return False
+        return mutation_allowed(status, headers, declared, self.cfg.max_inject_bytes)
+
+    def on_response(
+        self, path: str, status: int, headers, body: str | None, method: str = "GET"
+    ) -> str | None:
         """Return the new body to send, or None to leave the response untouched.
 
         ``headers`` is mutated in place (validators scrubbed) only when the body changes.
         """
-        if self.cfg.mode != "deceive" or body is None:
+        if body is None or not self.wants_body(path, method, status, headers):
             return None
-        if not should_inject(path, self.cfg.include_paths, self.cfg.exclude_paths):
+        if len(body.encode("utf-8", "surrogatepass")) > self.cfg.max_inject_bytes:
             return None
-        if not mutation_allowed(status, headers, len(body), self.cfg.max_inject_bytes):
+        if _BASE_TAG.search(body):  # <base href> could send decoy links off-site
             return None
         new = inject_html(body, headers.get("content-type", ""), self._payloads)
         if new == body:

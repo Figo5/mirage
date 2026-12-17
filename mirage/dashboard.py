@@ -121,7 +121,7 @@ th{{color:#8b949e;font-weight:600;font-size:11px;text-transform:uppercase}}
 
 def _page(req_log: str, alert_log: str) -> bytes:
     scored = score_sources(_read_jsonl(req_log))
-    return render_dashboard(scored, _read_jsonl(alert_log)).encode()
+    return render_dashboard(scored, _read_jsonl(alert_log)).encode("utf-8", "replace")
 
 
 def make_server(

@@ -4,7 +4,15 @@ import json
 from queue import Full, Queue
 from threading import Event, Lock, Thread
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None  # a 3xx becomes an HTTPError: counted as failed, never followed
+
+
+_OPENER = build_opener(_NoRedirect)
 
 
 class WebhookSink:
@@ -74,5 +82,5 @@ class WebhookSink:
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        with urlopen(request, timeout=self._timeout):
+        with _OPENER.open(request, timeout=self._timeout):
             pass

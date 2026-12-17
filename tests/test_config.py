@@ -89,3 +89,12 @@ def test_check_command_prints_effective_config(tmp_path, capsys):
 
     assert main(env={"MIRAGE_CONFIG": str(tmp_path / "none.toml")}) == 0
     assert "mode=deceive" in capsys.readouterr().out
+
+
+def test_check_command_does_not_print_webhook_secret(tmp_path, capsys):
+    from mirage.config import main
+    cfg = tmp_path / "m.toml"
+    cfg.write_text('[alerts]\nwebhook_url = "https://hooks.example/services/T0/B0/SECRETTOKEN"\n')
+    assert main({"MIRAGE_CONFIG": str(cfg), "MIRAGE_STATE_DIR": str(tmp_path)}) == 0
+    out = capsys.readouterr().out
+    assert "SECRETTOKEN" not in out and "webhook_url=set" in out

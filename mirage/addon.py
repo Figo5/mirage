@@ -11,7 +11,7 @@ rewriting a page, the original response goes out untouched.
 import logging
 import os
 
-from mitmproxy import http
+from mitmproxy import ctx, http
 
 from mirage.config import load_config
 from mirage.engine import Engine
@@ -40,11 +40,33 @@ def request(flow: http.HTTPFlow) -> None:
         flow.response = http.Response.make(status, body, {"Content-Type": ctype})
 
 
+def running() -> None:
+    # Bodies without a Content-Length are buffered until this cap, then streamed.
+    if not ctx.options.stream_large_bodies:
+        ctx.options.update(stream_large_bodies=str(CFG.max_inject_bytes))
+
+
+def responseheaders(flow: http.HTTPFlow) -> None:
+    try:
+        keep = ENGINE.wants_body(
+            flow.request.path, flow.request.method,
+            flow.response.status_code, flow.response.headers,
+        )
+    except Exception:
+        log.exception("mirage: header check failed; streaming response untouched")
+        keep = False
+    if not keep:
+        flow.response.stream = True
+
+
 def response(flow: http.HTTPFlow) -> None:
+    if flow.response.stream:
+        return
     try:
         body = flow.response.get_text(strict=False)
         new = ENGINE.on_response(
-            flow.request.path, flow.response.status_code, flow.response.headers, body
+            flow.request.path, flow.response.status_code, flow.response.headers, body,
+            method=flow.request.method,
         )
         if new is not None:
             flow.response.set_text(new)

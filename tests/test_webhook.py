@@ -104,3 +104,31 @@ def test_webhook_close_stops_deliveries_after_timeout():
 def test_webhook_rejects_non_http_schemes(url):
     with pytest.raises(ValueError):
         WebhookSink(url, post=lambda url, payload: None)
+
+
+def test_default_poster_does_not_follow_redirects():
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from threading import Thread
+
+    hits = []
+
+    class H(BaseHTTPRequestHandler):
+        def do_POST(self):
+            hits.append(self.path)
+            self.send_response(302)
+            self.send_header("Location", "/internal-health")
+            self.end_headers()
+
+        do_GET = do_POST
+
+        def log_message(self, *a):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    Thread(target=srv.serve_forever, daemon=True).start()
+    sink = WebhookSink(f"http://127.0.0.1:{srv.server_port}/hook")
+    sink.send({"a": 1})
+    sink.close(timeout=5)
+    srv.shutdown()
+    assert hits == ["/hook"]
+    assert sink.sent == 0 and sink.failed == 1

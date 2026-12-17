@@ -45,9 +45,9 @@ def test_deceive_answers_decoy_hit_at_the_proxy(tmp_path):
     assert req["decoy"] is True and req["user_agent"] == "agent/1"
 
 
-def test_observe_forwards_but_still_alerts(tmp_path):
+def test_observe_contains_and_alerts(tmp_path):
     eng, hook = _engine(tmp_path, mode="observe")
-    assert eng.on_request(_decoy(eng, "hidden_endpoint"), "GET", "s", "ua") is None
+    assert eng.on_request(_decoy(eng, "hidden_endpoint"), "GET", "s", "ua") is not None
     assert len(_lines(tmp_path, "alerts.jsonl")) == 1
     assert len(hook.events) == 1
 
@@ -107,3 +107,51 @@ def test_canaries_reused_across_engines_sharing_a_store(tmp_path):
     a = Engine(Config(state_dir=str(tmp_path)), store)
     b = Engine(Config(state_dir=str(tmp_path)), CanaryStore(str(tmp_path / "c.db")))
     assert a.canaries == b.canaries
+
+
+# --- review fixes -----------------------------------------------------------
+
+HTML = {"content-type": "text/html; charset=utf-8"}
+
+
+def test_observe_still_contains_previously_issued_canaries(tmp_path):
+    # A page served in deceive mode can submit its fake login after a rollback
+    # to observe: the canary must still be answered here, never forwarded.
+    eng, _ = _engine(tmp_path, mode="observe")
+    assert eng.on_request(_decoy(eng, "fake_login"), "POST", "1.2.3.4", "x") is not None
+
+
+def test_head_decoy_reply_has_no_body(tmp_path):
+    eng, _ = _engine(tmp_path)
+    status, _, body = eng.on_request(_decoy(eng, "hidden_endpoint"), "HEAD", "1.2.3.4", "x")
+    assert status == 200 and body == ""
+
+
+def test_head_responses_are_never_rewritten(tmp_path):
+    eng, _ = _engine(tmp_path)
+    assert eng.on_response("/", 200, dict(HTML), PAGE, method="HEAD") is None
+
+
+def test_size_cap_counts_bytes_not_characters(tmp_path):
+    eng, _ = _engine(tmp_path, max_inject_bytes=100)
+    body = "<html><body>" + "€" * 40 + "</body></html>"  # 66 chars, 145 bytes
+    assert eng.on_response("/", 200, dict(HTML), body) is None
+
+
+def test_pages_with_a_base_tag_are_not_rewritten(tmp_path):
+    # <base href> can point root-relative decoy links (the fake login form)
+    # at another host, sending submissions outside Mirage.
+    eng, _ = _engine(tmp_path)
+    page = '<html><head><BASE href="https://cdn.example/"></head><body></body></html>'
+    assert eng.on_response("/", 200, dict(HTML), page) is None
+
+
+def test_wants_body_only_for_responses_it_may_rewrite(tmp_path):
+    eng, _ = _engine(tmp_path, max_inject_bytes=1000)
+    assert eng.wants_body("/", "GET", 200, dict(HTML)) is True
+    assert eng.wants_body("/", "HEAD", 200, dict(HTML)) is False
+    assert eng.wants_body("/", "GET", 200, {"content-type": "text/event-stream"}) is False
+    assert eng.wants_body("/", "GET", 304, dict(HTML)) is False
+    assert eng.wants_body("/", "GET", 200, {**HTML, "content-length": "5000"}) is False
+    obs, _ = _engine(tmp_path, mode="observe")
+    assert obs.wants_body("/", "GET", 200, dict(HTML)) is False

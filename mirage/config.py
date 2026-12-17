@@ -101,7 +101,8 @@ def main(env: Mapping[str, str] = os.environ) -> int:
     except ValueError as e:
         print(f"mirage: bad config: {e}", file=sys.stderr)
         return 1
-    print("mirage config ok: " + " ".join(f"{k}={v}" for k, v in vars(cfg).items()))
+    shown = vars(cfg) | {"webhook_url": "set" if cfg.webhook_url else "unset"}  # URL may hold a token
+    print("mirage config ok: " + " ".join(f"{k}={v}" for k, v in shown.items()))
     return 0
 
 

@@ -9,7 +9,7 @@ key.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `MIRAGE_UPSTREAM` | Required for the proxy | Origin URL reachable from the proxy, such as `http://app:3000`. |
+| `MIRAGE_UPSTREAM` | Required for the proxy | Origin URL reachable from the proxy, such as `http://app:3000`. The client's `Host` header is passed through unchanged; to send the upstream's host instead, append `--set keep_host_header=false` to the container command. |
 | `MIRAGE_CONFIG` | `/config/mirage.toml` | Path to the optional TOML file. |
 | `MIRAGE_STATE_DIR` | `/data` | Directory containing `alerts.jsonl`, `requests.jsonl`, and `canaries.db`. Give the proxy write access and the dashboard read access. |
 | `MIRAGE_DASHBOARD_HOST` | `127.0.0.1` | Address the dashboard listens on. |
@@ -25,7 +25,7 @@ file.
 
 | Key | Default | Purpose |
 | --- | --- | --- |
-| `mode` | `"deceive"` | `deceive` injects decoys and answers canary hits at the proxy. `observe` passes traffic through unchanged, logs requests, and alerts on persisted canaries. |
+| `mode` | `"deceive"` | `deceive` injects decoys and answers canary hits at the proxy. `observe` passes traffic through unchanged and logs requests. In both modes a request to a canary path is alerted and answered by Mirage, so a page served before a switch to `observe` can't leak a fake-login submission to the origin. |
 | `decoys` | `["hidden_endpoint", "prompt_injection", "decoy_maze", "fake_login", "leaked_credential"]` | Decoy types to inject in deceive mode. |
 | `include_paths` | `["/"]` | Request path prefixes eligible for injection. |
 | `exclude_paths` | `[]` | Request path prefixes to skip. Exclusions take precedence over inclusions. |

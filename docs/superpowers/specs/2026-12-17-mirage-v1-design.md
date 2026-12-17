@@ -106,7 +106,7 @@ redact_query = true         # replace query-string values with REDACTED in logs
 - `deceive`: inject decoy snippets into eligible `200 text/html` responses;
   answer decoy hits at the proxy with `decoy_response` (never forwarded);
   log + alert + webhook.
-- `observe`: no injection and no short-circuit (traffic untouched); still log
+- `observe`: no injection (pages untouched); canary hits are still answered at the proxy (containment beats purity: they exist only in Mirage); still log
   every request and alert on hits to persisted canaries.
 - Any exception inside the mutation path → pass the response through unchanged
   and log the error.

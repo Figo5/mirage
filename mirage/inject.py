@@ -5,9 +5,11 @@ unchanged so JSON APIs, images and binaries are never corrupted.
 """
 
 
-def inject_html(body: str, content_type: str, payloads: list[tuple[str, str]]) -> str:
+def inject_html(
+    body: str, content_type: str, payloads: list[tuple[str, str]], head=()
+) -> str:
     """Return ``body`` with each payload's snippet inserted before the final
-    ``</body>``.
+    ``</body>``, and each ``head`` snippet before the first ``</head>``.
 
     Non-HTML content types are returned unchanged. The media type is matched
     exactly (so ``text/html+json`` is not treated as HTML). HTML without a
@@ -16,9 +18,15 @@ def inject_html(body: str, content_type: str, payloads: list[tuple[str, str]]) -
     mime = content_type.split(";", 1)[0].strip().lower()
     if mime != "text/html":
         return body
-    if not payloads:
+    if not payloads and not head:
         return body
 
+    head_html = "".join(s for _, s in head)
+    i = body.find("</head>")
+    if i != -1 and head_html:
+        body = body[:i] + head_html + body[i:]
+    elif head_html:
+        payloads = list(head) + list(payloads)
     snippets = "".join(snippet for _, snippet in payloads)
     idx = body.rfind("</body>")
     if idx != -1:

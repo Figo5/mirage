@@ -1,6 +1,6 @@
 """Persistent canary store (SQLite).
 
-A canary is a unique decoy path, e.g. ``/internal/fake_login/3f9a1c2b7d0e``.
+A canary is a unique decoy path, e.g. ``/admin/sso/3f9a1c2b/login``.
 Paths persist so pages served (and cached) before a restart keep firing, and
 every canary ever minted stays detectable even after its type is switched off.
 """
@@ -9,6 +9,8 @@ import secrets
 import sqlite3
 import time
 from typing import Iterable
+
+from mirage.payloads import canary_path
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS canaries (
@@ -34,13 +36,14 @@ class CanaryStore:
         out = []
         for decoy_type in decoy_types:
             row = self._db.execute(
-                "SELECT path FROM canaries WHERE decoy_type = ? ORDER BY created LIMIT 1",
+                "SELECT path FROM canaries WHERE decoy_type = ? AND path NOT LIKE '/internal/%' "
+                "ORDER BY created LIMIT 1",  # v0.1 paths named their type: mint new ones
                 (decoy_type,),
             ).fetchone()
             if row:
                 path = row[0]
             else:
-                path = f"/internal/{decoy_type}/{secrets.token_hex(6)}"
+                path = canary_path(decoy_type, secrets.token_hex(4))
                 self._db.execute(
                     "INSERT INTO canaries (path, decoy_type, created) VALUES (?, ?, ?)",
                     (path, decoy_type, time.time()),

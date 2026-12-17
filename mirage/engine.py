@@ -15,7 +15,7 @@ import time
 from mirage.alerts import record_alert
 from mirage.config import Config
 from mirage.inject import inject_html, mutation_allowed, scrub_validators, should_inject
-from mirage.payloads import decoy_response, snippet
+from mirage.payloads import HEAD_TYPES, decoy_response, snippet
 from mirage.store import CanaryStore
 from mirage.traffic import record_request, redact_path
 
@@ -29,7 +29,12 @@ class Engine:
         self.store = store
         self.webhook = webhook
         self.canaries = store.ensure(cfg.decoys)  # [(decoy_type, path)]
-        self._payloads = [(path, snippet(t, path)) for t, path in self.canaries]
+        self._head = [(p, snippet(t, p)) for t, p in self.canaries if t in HEAD_TYPES]
+        self._body = [
+            (p, snippet(t, p)) for t, p in self.canaries
+            if t not in HEAD_TYPES and t != "robots_disallow"
+        ]
+        self._robots = dict(self.canaries).get("robots_disallow")
         self._alert_log = os.path.join(cfg.state_dir, "alerts.jsonl")
         self._request_log = os.path.join(cfg.state_dir, "requests.jsonl")
 
@@ -76,6 +81,8 @@ class Engine:
         """
         if self.cfg.mode != "deceive" or method == "HEAD":
             return False
+        if path.split("?", 1)[0] == "/robots.txt":
+            return self._robots is not None and method == "GET" and status in (200, 404)
         if not should_inject(path, self.cfg.include_paths, self.cfg.exclude_paths):
             return False
         try:
@@ -95,10 +102,26 @@ class Engine:
             return None
         if len(body.encode("utf-8", "surrogatepass")) > self.cfg.max_inject_bytes:
             return None
+        if path.split("?", 1)[0] == "/robots.txt":
+            return self._robots_txt(status, headers, body)
         if _BASE_TAG.search(body):  # <base href> could send decoy links off-site
             return None
-        new = inject_html(body, headers.get("content-type", ""), self._payloads)
+        new = inject_html(body, headers.get("content-type", ""), self._body, head=self._head)
         if new == body:
             return None
         scrub_validators(headers)
         return new
+
+    def _robots_txt(self, status, headers, body):
+        """Add a Disallow line: compliant crawlers skip it, attackers go straight there.
+
+        A missing robots.txt (404) gets a minimal one; the adapter turns the 404
+        into a 200 when the body changes.
+        """
+        line = f"Disallow: {self._robots}\n"
+        if status == 404:
+            headers["content-type"] = "text/plain"
+            return "User-agent: *\n" + line
+        if headers.get("content-type", "").split(";", 1)[0].strip().lower() != "text/plain":
+            return None
+        return body + ("" if body.endswith("\n") else "\n") + line

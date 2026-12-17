@@ -103,3 +103,14 @@ def test_scrub_validators_drops_body_bound_headers():
     scrub_validators(headers)
     assert "etag" not in headers and "content-md5" not in headers
     assert headers["last-modified"] == "x"  # not tied to the exact bytes
+
+
+def test_head_snippets_go_before_head_close_and_the_rest_before_body_close():
+    page = "<html><head><title>t</title></head><body><p>x</p></body></html>"
+    out = inject_html(page, "text/html", [("/b", "BODY")], head=[("/h", "HEAD")])
+    assert out == "<html><head><title>t</title>HEAD</head><body><p>x</p>BODY</body></html>"
+
+
+def test_head_snippets_fall_back_to_body_without_a_head():
+    out = inject_html("<body></body>", "text/html", [], head=[("/h", "HEAD")])
+    assert out == "<body>HEAD</body>"

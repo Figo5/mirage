@@ -70,6 +70,8 @@ def response(flow: http.HTTPFlow) -> None:
         )
         if new is not None:
             flow.response.set_text(new)
+            if flow.response.status_code == 404:  # only robots.txt is ever synthesized
+                flow.response.status_code, flow.response.reason = 200, "OK"
     except Exception:
         log.exception("mirage: page rewrite failed; passing response through untouched")
 

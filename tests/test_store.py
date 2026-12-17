@@ -8,7 +8,7 @@ def test_ensure_mints_one_path_per_type(tmp_path):
     got = store.ensure(["hidden_endpoint", "fake_login"])
     assert [t for t, _ in got] == ["hidden_endpoint", "fake_login"]
     for decoy_type, path in got:
-        assert path.startswith(f"/internal/{decoy_type}/")
+        assert decoy_type not in path and "/internal/" not in path
         assert store.lookup(path) == decoy_type
 
 
@@ -35,7 +35,7 @@ def test_adding_a_type_later_keeps_existing_paths(tmp_path):
     [(_, old)] = CanaryStore(db).ensure(["decoy_maze"])
     got = dict(CanaryStore(db).ensure(["decoy_maze", "fake_login"]))
     assert got["decoy_maze"] == old
-    assert got["fake_login"].startswith("/internal/fake_login/")
+    assert CanaryStore(db).lookup(got["fake_login"]) == "fake_login"
 
 
 def test_separate_deployments_get_different_paths(tmp_path):
@@ -57,3 +57,18 @@ def test_in_memory_store_works():
     store = CanaryStore(":memory:")
     [(_, path)] = store.ensure(["prompt_injection"])
     assert store.lookup(path) == "prompt_injection"
+
+
+def test_upgrade_from_v0_1_replaces_obvious_paths_but_keeps_them_detectable(tmp_path):
+    import sqlite3
+    db = str(tmp_path / "c.db")
+    CanaryStore(db)  # create schema
+    old = "/internal/fake_login/26a02e2e8523"
+    con = sqlite3.connect(db)
+    con.execute("INSERT INTO canaries VALUES (?, 'fake_login', 1.0)", (old,))
+    con.commit()
+    store = CanaryStore(db)
+    [(_, new)] = store.ensure(["fake_login"])
+    assert new != old and not new.startswith("/internal/")
+    assert store.lookup(old) == "fake_login"  # pages served by v0.1 still fire
+    assert CanaryStore(db).ensure(["fake_login"]) == [("fake_login", new)]

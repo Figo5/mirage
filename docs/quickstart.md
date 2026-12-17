@@ -25,7 +25,7 @@ same proxy.
 
 ```sh
 proxy=http://127.0.0.1:8080
-canary=$(curl -fsS "$proxy/" | grep -oE '/internal/hidden_endpoint/[0-9a-f]+' | head -n 1)
+canary=$(curl -fsS "$proxy/" | grep -oE '/api/v1/debug/[0-9a-f]+/config' | head -n 1)
 if [ -n "$canary" ]; then
     curl -fsS "$proxy$canary"
 else

@@ -83,7 +83,7 @@ def test_deceive_injects_configured_decoys_and_scrubs_etag(tmp_path):
     headers = {"content-type": "text/html", "etag": '"v1"'}
     out = eng.on_response("/", 200, headers, PAGE)
     assert _decoy(eng, "fake_login") in out and _decoy(eng, "decoy_maze") in out
-    assert "/internal/hidden_endpoint/" not in out
+    assert "/api/v1/debug/" not in out  # hidden_endpoint isn't configured
     assert "etag" not in headers
 
 
@@ -155,3 +155,45 @@ def test_wants_body_only_for_responses_it_may_rewrite(tmp_path):
     assert eng.wants_body("/", "GET", 200, {**HTML, "content-length": "5000"}) is False
     obs, _ = _engine(tmp_path, mode="observe")
     assert obs.wants_body("/", "GET", 200, dict(HTML)) is False
+
+
+# --- robots.txt decoy ----------------------------------------------------------
+
+TEXT = {"content-type": "text/plain"}
+
+
+def test_robots_txt_gains_a_disallow_line(tmp_path):
+    eng, _ = _engine(tmp_path)
+    robots = "User-agent: *\nDisallow: /ftp"
+    assert eng.wants_body("/robots.txt", "GET", 200, dict(TEXT))
+    out = eng.on_response("/robots.txt", 200, dict(TEXT), robots)
+    assert out.startswith(robots) and f"Disallow: {_decoy(eng, 'robots_disallow')}" in out
+
+
+def test_missing_robots_txt_is_synthesized(tmp_path):
+    eng, _ = _engine(tmp_path)
+    headers = {"content-type": "text/html"}
+    assert eng.wants_body("/robots.txt", "GET", 404, headers)
+    out = eng.on_response("/robots.txt", 404, headers, "<h1>Not Found</h1>")
+    assert out.startswith("User-agent: *") and _decoy(eng, "robots_disallow") in out
+    assert headers["content-type"] == "text/plain"
+
+
+def test_robots_untouched_without_the_robots_decoy_or_in_observe(tmp_path):
+    eng, _ = _engine(tmp_path, decoys=("hidden_endpoint",))
+    assert eng.on_response("/robots.txt", 200, dict(TEXT), "User-agent: *") is None
+    obs, _ = _engine(tmp_path, mode="observe")
+    assert obs.on_response("/robots.txt", 200, dict(TEXT), "User-agent: *") is None
+
+
+def test_robots_query_string_is_still_robots(tmp_path):
+    eng, _ = _engine(tmp_path)
+    assert eng.on_response("/robots.txt?x=1", 200, dict(TEXT), "User-agent: *") is not None
+
+
+def test_decoys_are_split_between_head_and_body(tmp_path):
+    eng, _ = _engine(tmp_path)
+    page = "<html><head></head><body></body></html>"
+    out = eng.on_response("/", 200, dict(HTML), page)
+    head, body = out.split("</head>")
+    assert _decoy(eng, "app_config") in head and _decoy(eng, "fake_login") in body

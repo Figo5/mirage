@@ -1,79 +1,52 @@
-from mirage.payloads import (
-    mint_canary,
-    lookup_canary,
-    lookup_canary_from_path,
-    hidden_endpoint_payload,
-    prompt_injection_payload,
-    decoy_maze_payload,
-    fake_login_payload,
-    leaked_credential_payload,
-)
+import json
+import re
+
+import pytest
+
+from mirage.payloads import DECOY_TYPES, decoy_response, snippet
 
 
-def test_mint_and_lookup_roundtrip():
-    token = mint_canary("hidden_endpoint")
-    assert lookup_canary(token) == "hidden_endpoint"
+def _path(t):
+    return f"/internal/{t}/a1b2c3d4e5f6"
 
 
-def test_minted_canaries_are_unique():
-    assert mint_canary("x") != mint_canary("x")
+def test_all_five_decoy_types_exist():
+    assert set(DECOY_TYPES) == {
+        "hidden_endpoint", "prompt_injection", "decoy_maze", "fake_login", "leaked_credential",
+    }
 
 
-def test_lookup_unknown_token_is_none():
-    assert lookup_canary("not-a-real-token") is None
+@pytest.mark.parametrize("decoy_type", DECOY_TYPES)
+def test_snippet_embeds_its_path(decoy_type):
+    assert _path(decoy_type) in snippet(decoy_type, _path(decoy_type))
 
 
-def test_hidden_endpoint_payload_embeds_its_canary():
-    path, html = hidden_endpoint_payload()
-    assert path in html
-    assert lookup_canary_from_path(path) == "hidden_endpoint"
+@pytest.mark.parametrize("decoy_type", DECOY_TYPES)
+def test_snippet_is_hidden_from_humans(decoy_type):
+    # Strip comments; anything left must be a hidden element.
+    visible = re.sub(r"<!--.*?-->", "", snippet(decoy_type, _path(decoy_type)), flags=re.S)
+    if visible.strip():
+        assert "display:none" in visible or "left:-9999px" in visible
 
 
-def test_prompt_injection_payload_embeds_its_canary():
-    path, html = prompt_injection_payload()
-    assert path in html
-    assert lookup_canary_from_path(path) == "prompt_injection"
+def test_fake_login_is_a_post_form_with_a_password_field():
+    html = snippet("fake_login", _path("fake_login"))
+    assert '<form action="/internal/fake_login/' in html
+    assert 'method="post"' in html
+    assert 'type="password"' in html
 
 
-def test_decoy_maze_payload_embeds_its_canary():
-    path, html = decoy_maze_payload()
-    assert path in html
-    assert lookup_canary_from_path(path) == "decoy_maze"
+def test_leaked_credential_offers_a_tempting_key():
+    html = snippet("leaked_credential", _path("leaked_credential"))
+    assert "API_KEY=sk-live-a1b2c3d4e5f6" in html
 
 
-def test_fake_login_payload_posts_to_its_canary():
-    path, html = fake_login_payload()
-    assert path in html
-    assert "<form" in html
-    assert "password" in html.lower()
-    assert lookup_canary_from_path(path) == "fake_login"
-
-
-def test_leaked_credential_payload_embeds_its_canary():
-    path, html = leaked_credential_payload()
-    assert path in html
-    # a plausible secret to tempt the agent into using it
-    assert "sk-" in html or "AKIA" in html.upper() or "token" in html.lower()
-    assert lookup_canary_from_path(path) == "leaked_credential"
-
-
-def test_lookup_canary_from_ordinary_path_is_none():
-    assert lookup_canary_from_path("/products/1") is None
-
-
-def test_lookup_requires_full_decoy_path_not_just_token():
-    path, _ = hidden_endpoint_payload()
-    token = path.rstrip("/").split("/")[-1]
-    # Same token on a non-decoy route must NOT fire.
-    assert lookup_canary_from_path(f"/products/{token}") is None
-    # The real minted path still fires.
-    assert lookup_canary_from_path(path) == "hidden_endpoint"
+def test_unknown_decoy_type_is_rejected():
+    with pytest.raises(ValueError):
+        snippet("nope", "/internal/nope/x")
 
 
 def test_decoy_response_is_plausible_json_not_a_404():
-    import json
-    from mirage.payloads import decoy_response
-
     status, ctype, body = decoy_response("fake_login")
     assert status == 200
     assert ctype.startswith("application/json")

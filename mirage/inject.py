@@ -24,3 +24,39 @@ def inject_html(body: str, content_type: str, payloads: list[tuple[str, str]]) -
     if idx != -1:
         return body[:idx] + snippets + body[idx:]
     return body + snippets
+
+
+def _matches(path: str, prefix: str) -> bool:
+    """Segment-aware prefix match: ``/shop`` covers ``/shop/x``, not ``/shopping``."""
+    if prefix == "/" or path == prefix:
+        return True
+    return path.startswith(prefix if prefix.endswith("/") else prefix + "/")
+
+
+def should_inject(path: str, include: tuple[str, ...], exclude: tuple[str, ...]) -> bool:
+    """True if ``path`` is opted in by ``include`` and not opted out by ``exclude``."""
+    clean = path.split("?", 1)[0]
+    if any(_matches(clean, p) for p in exclude):
+        return False
+    return any(_matches(clean, p) for p in include)
+
+
+def mutation_allowed(status: int, headers, body_len: int, max_bytes: int) -> bool:
+    """Only touch complete, ordinary HTML pages the origin allows us to transform.
+
+    ``headers`` is any case-insensitive mapping (mitmproxy ``Headers``) or a dict
+    with lowercase keys.
+    """
+    if status != 200 or body_len > max_bytes:
+        return False
+    mime = headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if mime != "text/html":
+        return False
+    return "no-transform" not in headers.get("cache-control", "").lower()
+
+
+def scrub_validators(headers) -> None:
+    """Drop headers that vouch for the exact original bytes, which we changed."""
+    for name in ("etag", "content-md5"):
+        if name in headers:
+            del headers[name]

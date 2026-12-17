@@ -45,3 +45,61 @@ def test_injects_before_last_body_tag():
     out = inject_html(body, "text/html", [("/p", "MARK")])
     assert out.count("</body>") == 2
     assert out.rsplit("</body>", 1)[0].endswith("MARK")
+
+
+# --- safe-mutation rules -------------------------------------------------
+
+from mirage.inject import mutation_allowed, scrub_validators, should_inject
+
+
+def test_root_prefix_covers_every_path():
+    assert should_inject("/", ("/",), ())
+    assert should_inject("/shop/item/3", ("/",), ())
+
+
+def test_prefix_is_segment_aware():
+    assert should_inject("/shop", ("/shop",), ())
+    assert should_inject("/shop/cart", ("/shop",), ())
+    assert not should_inject("/shopping", ("/shop",), ())
+
+
+def test_exclude_wins_over_include():
+    assert not should_inject("/api/users", ("/",), ("/api",))
+    assert should_inject("/about", ("/",), ("/api",))
+
+
+def test_query_string_is_ignored_for_path_rules():
+    assert not should_inject("/api?x=1", ("/",), ("/api",))
+    assert should_inject("/shop?x=1", ("/shop",), ())
+
+
+HTML = {"content-type": "text/html; charset=utf-8"}
+
+
+def test_mutation_allowed_for_ordinary_html_200():
+    assert mutation_allowed(200, HTML, 1000, 5_000_000)
+
+
+def test_mutation_refused_for_non_200():
+    assert not mutation_allowed(404, HTML, 1000, 5_000_000)
+    assert not mutation_allowed(304, HTML, 0, 5_000_000)
+
+
+def test_mutation_refused_for_non_html():
+    assert not mutation_allowed(200, {"content-type": "application/json"}, 10, 5_000_000)
+
+
+def test_mutation_refused_for_oversized_body():
+    assert not mutation_allowed(200, HTML, 5_000_001, 5_000_000)
+
+
+def test_mutation_refused_when_origin_says_no_transform():
+    headers = {**HTML, "cache-control": "public, no-transform, max-age=60"}
+    assert not mutation_allowed(200, headers, 1000, 5_000_000)
+
+
+def test_scrub_validators_drops_body_bound_headers():
+    headers = {**HTML, "etag": '"abc"', "content-md5": "xyz", "last-modified": "x"}
+    scrub_validators(headers)
+    assert "etag" not in headers and "content-md5" not in headers
+    assert headers["last-modified"] == "x"  # not tied to the exact bytes

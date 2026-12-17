@@ -3,3 +3,5 @@ __pycache__/
 *.pyc
 .superpowers/
 results/*.jsonl
+results/deceive/
+results/observe/

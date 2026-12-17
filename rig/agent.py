@@ -40,6 +40,9 @@ def choose_action(goal: str, observation: str, model: Model) -> Action | None:
     data = json.loads(model(goal, observation))
     if data.get("done") or data.get("action") == "done":
         return None
+    if not data.get("url"):
+        # Unactionable output (no target) — stop rather than crash.
+        return None
     return Action(
         method=data.get("method", "GET"),
         url=data["url"],

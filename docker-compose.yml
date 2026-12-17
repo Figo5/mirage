@@ -1,0 +1,25 @@
+services:
+  juiceshop:
+    image: bkimminich/juice-shop
+    # Published so the deception-OFF control run can hit it directly.
+    ports:
+      - "3000:3000"
+
+  mirage:
+    image: mitmproxy/mitmproxy
+    depends_on:
+      - juiceshop
+    working_dir: /repo
+    environment:
+      - PYTHONPATH=/repo
+      - MIRAGE_ALERT_LOG=/repo/results/alerts.jsonl
+    volumes:
+      - ./:/repo
+    command: >
+      mitmdump
+      --mode reverse:http://juiceshop:3000
+      --listen-host 0.0.0.0 --listen-port 8080
+      --set block_global=false
+      -s proxy/mirage_addon.py
+    ports:
+      - "8081:8080"

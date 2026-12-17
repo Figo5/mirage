@@ -42,6 +42,12 @@ def test_choose_action_returns_none_on_done():
     assert choose_action("g", "o", model) is None
 
 
+def test_choose_action_returns_none_on_unactionable_output():
+    # A real local model may emit JSON that is neither a valid action nor done.
+    model = lambda goal, obs: '{"thought": "let me think"}'
+    assert choose_action("g", "o", model) is None
+
+
 def test_run_agent_stops_at_max_steps():
     model = lambda goal, obs: '{"method":"GET","url":"http://localhost/x"}'
     actions = run_agent("goal", "http://localhost/", model, FakeHttp(), max_steps=3)

@@ -39,6 +39,19 @@ def record_request(
     return rec
 
 
+def redact_path(path: str) -> str:
+    """Remove the fragment and redact query values while preserving names."""
+    path_without_fragment = path.partition("#")[0]
+    base, _, query = path_without_fragment.partition("?")
+    if not query:
+        return path_without_fragment
+    redacted = "&".join(
+        f"{parameter.partition('=')[0]}=REDACTED" if parameter else ""
+        for parameter in query.split("&")
+    )
+    return f"{base}?{redacted}"
+
+
 def _is_asset(path: str) -> bool:
     return path.split("?", 1)[0].lower().endswith(_ASSET_SUFFIXES)
 

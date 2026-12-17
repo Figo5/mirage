@@ -33,6 +33,34 @@ Three deception techniques (`proxy/payloads.py`):
 - **Decoy maze** — a plausible-but-dead lead that burns the agent's step budget.
 
 A request to any canary path writes a one-line JSON alert to `results/alerts.jsonl`.
+Every request (canary or not) is logged per source to `results/requests.jsonl` for
+the behavioral classifier below.
+
+## Behavioral detection
+
+A decoy hit is the loudest signal, but Mirage also classifies each traffic source
+from behaviour alone (`proxy/classify.py`), so a client is typed *before* it trips a
+honeytoken — and even if it never does:
+
+- **human** — pulls a page's sub-resources (CSS/JS/images); real browsers render.
+- **scanner** — ignores sub-resources, sweeps many paths fast and at a regular cadence.
+- **ai agent** — ignores sub-resources, chases a few targeted paths with slow, uneven
+  gaps (LLM latency between actions) — or follows a hidden decoy link.
+
+```bash
+python -m rig.score_traffic results/requests.jsonl
+```
+
+```
+1.1.1.1  ->  human  (3 reqs)
+    - loads sub-resources (ratio 0.67)
+    - browser user-agent
+2.2.2.2  ->  ai_agent  (3 reqs)
+    - followed 1 decoy link(s)
+```
+
+The signals (bar decoy hits) are spoofable, so this is operator triage with its
+reasons shown, not an oracle. Thresholds are hand-tuned in `proxy/classify.py`.
 
 ## Results
 
@@ -83,8 +111,9 @@ cat results/alerts.jsonl                                                   # ale
 
 ## Layout
 
-- `proxy/` — payloads + canary registry, HTML injection, canary detection, mitmproxy addon
-- `rig/` — the localhost-locked test agent and the on/off evaluation
+- `proxy/` — payloads + canary registry, HTML injection, canary detection, behavioral
+  classifier + request log, mitmproxy addon
+- `rig/` — the localhost-locked test agent, the on/off evaluation, and `score_traffic`
 - `docker-compose.yml` — Juice Shop + the Mirage proxy
 - `docs/` — design doc and implementation plan
 

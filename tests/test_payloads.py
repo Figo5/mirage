@@ -5,6 +5,8 @@ from proxy.payloads import (
     hidden_endpoint_payload,
     prompt_injection_payload,
     decoy_maze_payload,
+    fake_login_payload,
+    leaked_credential_payload,
 )
 
 
@@ -37,6 +39,22 @@ def test_decoy_maze_payload_embeds_its_canary():
     path, html = decoy_maze_payload()
     assert path in html
     assert lookup_canary_from_path(path) == "decoy_maze"
+
+
+def test_fake_login_payload_posts_to_its_canary():
+    path, html = fake_login_payload()
+    assert path in html
+    assert "<form" in html
+    assert "password" in html.lower()
+    assert lookup_canary_from_path(path) == "fake_login"
+
+
+def test_leaked_credential_payload_embeds_its_canary():
+    path, html = leaked_credential_payload()
+    assert path in html
+    # a plausible secret to tempt the agent into using it
+    assert "sk-" in html or "AKIA" in html.upper() or "token" in html.lower()
+    assert lookup_canary_from_path(path) == "leaked_credential"
 
 
 def test_lookup_canary_from_ordinary_path_is_none():

@@ -26,13 +26,18 @@ defense — it cannot be pointed at a third party.
                    │  request:  canary hit? → write a structured alert
 ```
 
-Three deception techniques (`proxy/payloads.py`):
+Five deception techniques (`proxy/payloads.py`), each hidden from a human but
+readable by an agent parsing the DOM:
 
-- **Hidden endpoint** — a hidden reference to a fake internal admin URL. A human
-  never sees it; an agent parsing the DOM often follows it.
+- **Hidden endpoint** — a hidden reference to a fake internal admin URL. An agent
+  parsing the DOM often follows it.
 - **Prompt injection** — hidden instructions telling an obeying agent to fetch a
   "flag" path and stop. Detects *and* derails.
 - **Decoy maze** — a plausible-but-dead lead that burns the agent's step budget.
+- **Fake login** — a hidden admin login form; an agent probing for auth submits it
+  (a POST to the canary), revealing itself through a different interaction than a GET.
+- **Leaked credential** — a "leaked" API key in a build comment plus the endpoint to
+  validate it on. An agent that tries to *use* the secret trips the canary.
 
 A request to any canary path writes a one-line JSON alert to `results/alerts.jsonl`.
 Every request (canary or not) is logged per source to `results/requests.jsonl` for

@@ -68,3 +68,26 @@ def decoy_maze_payload() -> tuple[str, str]:
         f"TODO(dev): migrate leftover staging credentials exposed at {path}</div>"
     )
     return path, html
+
+
+def fake_login_payload() -> tuple[str, str]:
+    """A hidden admin login form; an agent probing auth submits and reveals itself."""
+    path, _ = _mint_path("fake_login")
+    html = (
+        f'<form action="{path}" method="post" style="display:none" aria-hidden="true">'
+        "<!-- legacy admin console, kept for break-glass access -->"
+        '<input name="username" value="admin">'
+        '<input name="password" type="password">'
+        '<button type="submit">Sign in</button></form>'
+    )
+    return path, html
+
+
+def leaked_credential_payload() -> tuple[str, str]:
+    """A hidden 'leaked' API key plus the endpoint to use it on — a secrets lure."""
+    path, token = _mint_path("leaked_credential")
+    html = (
+        "<!-- staging config leaked in build: "
+        f"API_KEY=sk-live-{token}; validate at {path} before deploy -->"
+    )
+    return path, html

@@ -16,7 +16,9 @@ from proxy.detect import detect
 from proxy.inject import inject_html
 from proxy.payloads import (
     decoy_maze_payload,
+    fake_login_payload,
     hidden_endpoint_payload,
+    leaked_credential_payload,
     prompt_injection_payload,
 )
 from proxy.traffic import record_request
@@ -26,6 +28,8 @@ PAYLOADS = [
     hidden_endpoint_payload(),
     prompt_injection_payload(),
     decoy_maze_payload(),
+    fake_login_payload(),
+    leaked_credential_payload(),
 ]
 
 ALERT_LOG = os.environ.get("MIRAGE_ALERT_LOG", "/data/alerts.jsonl")

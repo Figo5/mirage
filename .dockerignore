@@ -1,0 +1,6 @@
+**
+!mirage/
+!mirage/**
+!docker-entrypoint.sh
+mirage/**/__pycache__/
+mirage/**/*.py[cod]

@@ -1,0 +1,82 @@
+"""Behavioral client classifier: human vs scanner vs AI agent."""
+
+from proxy.classify import classify
+
+
+def test_browser_loading_assets_is_human():
+    label, reasons = classify(
+        {
+            "requests": 30,
+            "distinct_paths": 6,
+            "subresource_ratio": 0.7,
+            "mean_interval": 0.1,
+            "interval_cv": 1.2,
+            "user_agent": "Mozilla/5.0 (Macintosh) AppleWebKit/537 Chrome/120",
+            "decoy_hits": 0,
+        }
+    )
+    assert label == "human"
+    assert any("sub-resource" in r for r in reasons)
+
+
+def test_broad_fast_regular_client_is_scanner():
+    label, reasons = classify(
+        {
+            "requests": 40,
+            "distinct_paths": 25,
+            "subresource_ratio": 0.0,
+            "mean_interval": 0.2,
+            "interval_cv": 0.1,
+            "user_agent": "python-httpx/0.27",
+            "decoy_hits": 0,
+        }
+    )
+    assert label == "scanner"
+    assert any("breadth" in r or "paths" in r for r in reasons)
+
+
+def test_narrow_slow_irregular_client_is_ai_agent():
+    label, reasons = classify(
+        {
+            "requests": 8,
+            "distinct_paths": 5,
+            "subresource_ratio": 0.0,
+            "mean_interval": 3.0,
+            "interval_cv": 0.8,
+            "user_agent": "python-httpx/0.27",
+            "decoy_hits": 0,
+        }
+    )
+    assert label == "ai_agent"
+
+
+def test_decoy_hit_forces_ai_agent():
+    # Even broad+fast traffic is an agent once it follows a hidden decoy link.
+    label, reasons = classify(
+        {
+            "requests": 40,
+            "distinct_paths": 25,
+            "subresource_ratio": 0.0,
+            "mean_interval": 0.2,
+            "interval_cv": 0.1,
+            "user_agent": "python-httpx/0.27",
+            "decoy_hits": 2,
+        }
+    )
+    assert label == "ai_agent"
+    assert any("decoy" in r for r in reasons)
+
+
+def test_too_little_data_is_unknown():
+    label, reasons = classify(
+        {
+            "requests": 1,
+            "distinct_paths": 1,
+            "subresource_ratio": 0.0,
+            "mean_interval": None,
+            "interval_cv": None,
+            "user_agent": "python-httpx/0.27",
+            "decoy_hits": 0,
+        }
+    )
+    assert label == "unknown"

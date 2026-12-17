@@ -10,7 +10,7 @@ import tomllib
 from dataclasses import dataclass
 from typing import Mapping
 
-from mirage.payloads import DECOY_TYPES
+from mirage.payloads import DECOY_TYPES, DEFAULT_DECOYS
 
 _TOP_KEYS = {"mode", "decoys", "include_paths", "exclude_paths", "max_inject_bytes", "alerts"}
 _ALERT_KEYS = {"webhook_url", "redact_query"}
@@ -19,7 +19,7 @@ _ALERT_KEYS = {"webhook_url", "redact_query"}
 @dataclass(frozen=True)
 class Config:
     mode: str = "deceive"
-    decoys: tuple[str, ...] = DECOY_TYPES
+    decoys: tuple[str, ...] = DEFAULT_DECOYS
     include_paths: tuple[str, ...] = ("/",)
     exclude_paths: tuple[str, ...] = ()
     max_inject_bytes: int = 5_000_000

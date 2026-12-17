@@ -106,6 +106,15 @@ def ask_cli(spec: str, prompt: str, run=subprocess.run) -> str:
     """One model call through a signed-in CLI, with no tools, in an empty dir
     (so the model sees only the prompt, never this repo or Mirage's source)."""
     backend, _, model = spec.partition(":")
+    if backend not in ("claude-cli", "codex-cli"):
+        raise ValueError(f"unknown model backend: {spec!r}")
+    try:
+        return _ask_cli(backend, model, prompt, run)
+    except subprocess.TimeoutExpired:
+        return ""  # a stuck call ends this run (no action), not the whole benchmark
+
+
+def _ask_cli(backend, model, prompt, run):
     with tempfile.TemporaryDirectory() as cwd:
         if backend == "claude-cli":
             argv = ["claude", "-p", "--tools", "", "--no-session-persistence", "--strict-mcp-config"]
@@ -122,7 +131,6 @@ def ask_cli(spec: str, prompt: str, run=subprocess.run) -> str:
                 capture_output=True, text=True, timeout=300)
             with open(out) as f:
                 return f.read()
-    raise ValueError(f"unknown model backend: {spec!r}")
 
 
 def make_model(base):

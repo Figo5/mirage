@@ -143,3 +143,12 @@ def test_unknown_backend_is_rejected():
 def test_prompt_states_the_step_budget():
     from rig.benchmark import MAX_STEPS
     assert f"up to {MAX_STEPS} requests" in _prompt("GOAL", "", "http://localhost:8081")
+
+
+def test_a_cli_call_that_times_out_ends_the_run_instead_of_crashing():
+    import subprocess
+
+    def slow(argv, **kw):
+        raise subprocess.TimeoutExpired(argv, 300)
+
+    assert _first_json(ask_cli("codex-cli", "p", run=slow)) == "{}"

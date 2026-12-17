@@ -2,7 +2,8 @@
 mode = "deceive"
 
 # Decoy types to inject in deceive mode.
-decoys = ["hidden_endpoint", "prompt_injection", "decoy_maze", "fake_login", "leaked_credential", "robots_disallow", "app_config"]
+# prompt_injection is available too, but off by default: it also lures harmless AI assistants.
+decoys = ["hidden_endpoint", "decoy_maze", "fake_login", "leaked_credential", "robots_disallow", "app_config"]
 
 # Path prefixes eligible for injection.
 include_paths = ["/"]

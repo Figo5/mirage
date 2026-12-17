@@ -1,7 +1,7 @@
 import pytest
 
 from mirage.config import load_config
-from mirage.payloads import DECOY_TYPES
+from mirage.payloads import DEFAULT_DECOYS
 
 
 def _write(tmp_path, text):
@@ -13,7 +13,7 @@ def _write(tmp_path, text):
 def test_missing_file_gives_safe_defaults(tmp_path):
     cfg = load_config(str(tmp_path / "missing.toml"), env={})
     assert cfg.mode == "deceive"
-    assert cfg.decoys == DECOY_TYPES
+    assert cfg.decoys == DEFAULT_DECOYS
     assert cfg.include_paths == ("/",)
     assert cfg.exclude_paths == ()
     assert cfg.max_inject_bytes == 5_000_000
@@ -98,3 +98,13 @@ def test_check_command_does_not_print_webhook_secret(tmp_path, capsys):
     assert main({"MIRAGE_CONFIG": str(cfg), "MIRAGE_STATE_DIR": str(tmp_path)}) == 0
     out = capsys.readouterr().out
     assert "SECRETTOKEN" not in out and "webhook_url=set" in out
+
+
+def test_agent_note_decoy_is_opt_in(tmp_path):
+    # It's addressed to AI agents, so it lures harmless assistants too (benchmark:
+    # 5/5 shopping runs). Attackers were caught by the other decoys.
+    cfg = load_config(str(tmp_path / "missing.toml"), env={})
+    assert "prompt_injection" not in cfg.decoys
+    f = tmp_path / "m.toml"
+    f.write_text('decoys = ["prompt_injection"]\n')
+    assert load_config(str(f), env={}).decoys == ("prompt_injection",)

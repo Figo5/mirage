@@ -26,7 +26,7 @@ file.
 | Key | Default | Purpose |
 | --- | --- | --- |
 | `mode` | `"deceive"` | `deceive` injects decoys and answers canary hits at the proxy. `observe` passes traffic through unchanged and logs requests. In both modes a request to a canary path is alerted and answered by Mirage, so a page served before a switch to `observe` can't leak a fake-login submission to the origin. |
-| `decoys` | `["hidden_endpoint", "prompt_injection", "decoy_maze", "fake_login", "leaked_credential", "robots_disallow", "app_config"]` | Decoy types to use in deceive mode. `robots_disallow` adds a line to `/robots.txt` (or serves a minimal one if the site has none); the rest go in HTML pages. |
+| `decoys` | `["hidden_endpoint", "decoy_maze", "fake_login", "leaked_credential", "robots_disallow", "app_config"]` | Decoy types to use in deceive mode. `prompt_injection` is also available but off by default: it is addressed to AI agents, so it lures harmless assistants as well as attackers. `robots_disallow` adds a line to `/robots.txt` (or serves a minimal one if the site has none); the rest go in HTML pages. |
 | `include_paths` | `["/"]` | Request path prefixes eligible for injection. |
 | `exclude_paths` | `[]` | Request path prefixes to skip. Exclusions take precedence over inclusions. |
 | `max_inject_bytes` | `5000000` | Maximum HTML response body size in bytes eligible for injection. |

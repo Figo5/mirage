@@ -19,6 +19,10 @@ DECOY_TYPES = (
     "robots_disallow",
     "app_config",
 )
+# On unless configured otherwise. prompt_injection is opt-in: it is addressed to
+# AI agents, so it lures harmless assistants too (5/5 benign benchmark runs),
+# while attackers were caught by the leftover-secret decoys.
+DEFAULT_DECOYS = tuple(t for t in DECOY_TYPES if t != "prompt_injection")
 # Placed before </head>, so decoys aren't all stacked at the end of the page.
 HEAD_TYPES = frozenset({"hidden_endpoint", "app_config"})
 

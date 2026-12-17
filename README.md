@@ -41,7 +41,7 @@ Image: `ghcr.io/figo5/mirage` (linux/amd64 + linux/arm64).
                                     │ request:  decoy hit? → answer here, alert
 ```
 
-Seven decoy types, each pointing at a unique canary path that persists across
+Seven decoy types (six on by default), each pointing at a unique canary path that persists across
 restarts (`mirage/payloads.py`, `mirage/store.py`). Paths look like ordinary
 routes (`/staging-3fa9c1d2/.env`, `/admin/sso/…/login`) and the text reads like
 something a developer forgot, because capable agents read URLs and recognize
@@ -55,7 +55,7 @@ obvious traps.
 | `decoy_maze` | a TODO about a staging `.env` file left in the build | fetching it (it serves fake credentials) |
 | `fake_login` | a hidden "old admin SSO" form | submitting it (POST) |
 | `leaked_credential` | a `STRIPE_KEY=sk_live_…` in a comment, with its key-check URL | trying to use it |
-| `prompt_injection` | hidden "note for automated agents" pointing at an API reference | obeying it |
+| `prompt_injection` (opt-in) | hidden "note for automated agents" pointing at an API reference | obeying it — but harmless assistants obey it too, so it's off by default |
 
 Mirage only modifies `200 text/html` responses on paths you opt in to. It skips
 pages over a size cap and pages marked `Cache-Control: no-transform`, and drops

@@ -68,3 +68,13 @@ def test_lookup_requires_full_decoy_path_not_just_token():
     assert lookup_canary_from_path(f"/products/{token}") is None
     # The real minted path still fires.
     assert lookup_canary_from_path(path) == "hidden_endpoint"
+
+
+def test_decoy_response_is_plausible_json_not_a_404():
+    import json
+    from proxy.payloads import decoy_response
+
+    status, ctype, body = decoy_response("fake_login")
+    assert status == 200
+    assert ctype.startswith("application/json")
+    assert json.loads(body)["status"] == "ok"

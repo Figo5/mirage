@@ -40,6 +40,9 @@ readable by an agent parsing the DOM:
   validate it on. An agent that tries to *use* the secret trips the canary.
 
 A request to any canary path writes a one-line JSON alert to `results/alerts.jsonl`.
+The proxy then answers the decoy request itself (a bland `200 {"status": "ok"}`)
+instead of forwarding it: decoy traffic, including anything typed into the fake
+login, never reaches the origin, and the agent gets no tell-tale 404.
 Every request (canary or not) is logged per source to `results/requests.jsonl` for
 the behavioral classifier below.
 

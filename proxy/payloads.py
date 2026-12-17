@@ -91,3 +91,13 @@ def leaked_credential_payload() -> tuple[str, str]:
         f"API_KEY=sk-live-{token}; validate at {path} before deploy -->"
     )
     return path, html
+
+
+def decoy_response(decoy_type: str) -> tuple[int, str, str]:
+    """What the proxy answers on a decoy hit, instead of forwarding upstream.
+
+    A bland success keeps the agent engaged (a 404 tells it the lead is fake)
+    and keeps decoy traffic, e.g. fake-login credentials, away from the origin.
+    ponytail: one generic body; per-type tarpit content if agents start probing it.
+    """
+    return 200, "application/json", '{"status": "ok"}'

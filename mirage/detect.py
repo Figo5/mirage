@@ -5,8 +5,8 @@ Kept free of any mitmproxy import so it is unit-testable; the addon wraps it.
 
 from typing import TextIO
 
-from proxy.alerts import record_alert
-from proxy.payloads import lookup_canary_from_path
+from mirage.alerts import record_alert
+from mirage.payloads import lookup_canary_from_path
 
 
 def detect(path: str, method: str, source: str, sink: TextIO) -> dict | None:

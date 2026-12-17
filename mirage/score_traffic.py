@@ -1,12 +1,12 @@
 """Score a Mirage request log: classify each source behaviourally.
 
-    python -m rig.score_traffic results/requests.jsonl
+    python -m mirage.score_traffic results/requests.jsonl
 """
 
 import json
 import sys
 
-from proxy.traffic import format_report, score_sources
+from mirage.traffic import format_report, score_sources
 
 
 def main(argv: list[str]) -> int:

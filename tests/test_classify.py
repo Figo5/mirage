@@ -1,6 +1,6 @@
 """Behavioral client classifier: human vs scanner vs AI agent."""
 
-from proxy.classify import classify
+from mirage.classify import classify
 
 
 def test_browser_loading_assets_is_human():

@@ -1,7 +1,7 @@
 import io
 
-from proxy.detect import detect
-from proxy.payloads import hidden_endpoint_payload, prompt_injection_payload
+from mirage.detect import detect
+from mirage.payloads import hidden_endpoint_payload, prompt_injection_payload
 
 
 def test_detect_fires_on_canary_path():

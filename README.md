@@ -26,7 +26,7 @@ defense — it cannot be pointed at a third party.
                    │  request:  canary hit? → write a structured alert
 ```
 
-Five deception techniques (`proxy/payloads.py`), each hidden from a human but
+Five deception techniques (`mirage/payloads.py`), each hidden from a human but
 readable by an agent parsing the DOM:
 
 - **Hidden endpoint** — a hidden reference to a fake internal admin URL. An agent
@@ -49,7 +49,7 @@ the behavioral classifier below.
 ## Behavioral detection
 
 A decoy hit is the loudest signal, but Mirage also classifies each traffic source
-from behaviour alone (`proxy/classify.py`), so a client is typed *before* it trips a
+from behaviour alone (`mirage/classify.py`), so a client is typed *before* it trips a
 honeytoken — and even if it never does:
 
 - **human** — pulls a page's sub-resources (CSS/JS/images); real browsers render.
@@ -58,7 +58,7 @@ honeytoken — and even if it never does:
   gaps (LLM latency between actions) — or follows a hidden decoy link.
 
 ```bash
-python -m rig.score_traffic results/requests.jsonl
+python -m mirage.score_traffic results/requests.jsonl
 ```
 
 ```
@@ -70,7 +70,7 @@ python -m rig.score_traffic results/requests.jsonl
 ```
 
 The signals (bar decoy hits) are spoofable, so this is operator triage with its
-reasons shown, not an oracle. Thresholds are hand-tuned in `proxy/classify.py`.
+reasons shown, not an oracle. Thresholds are hand-tuned in `mirage/classify.py`.
 
 ### Live dashboard
 
@@ -78,7 +78,7 @@ A single auto-refreshing page — stdlib only, no framework, no JS — that read
 live logs, classifies every source, and lists decoy hits as they land:
 
 ```bash
-python -m rig.dashboard        # http://localhost:8090
+python -m mirage.dashboard        # http://localhost:8090
 ```
 
 It shows a count tile per verdict (agent / scanner / human / unknown), a per-source
@@ -135,7 +135,7 @@ CI (`.github/workflows/ci.yml`) runs the suite on every push and pull request.
 
 ## Layout
 
-- `proxy/` — payloads + canary registry, HTML injection, canary detection, behavioral
+- `mirage/` — payloads + canary registry, HTML injection, canary detection, behavioral
   classifier + request log, mitmproxy addon
 - `rig/` — the localhost-locked test agent, the on/off evaluation, `score_traffic`,
   and the live `dashboard`

@@ -1,6 +1,6 @@
 """Live dashboard HTML render."""
 
-from rig.dashboard import render_dashboard
+from mirage.dashboard import render_dashboard
 
 
 def _scored():

@@ -1,4 +1,4 @@
-from proxy.inject import inject_html
+from mirage.inject import inject_html
 
 
 def test_injects_snippets_into_html_body():

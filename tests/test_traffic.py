@@ -3,7 +3,7 @@
 import io
 import json
 
-from proxy.traffic import (
+from mirage.traffic import (
     extract_features,
     format_report,
     record_request,

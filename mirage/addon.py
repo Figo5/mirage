@@ -1,7 +1,7 @@
 """mitmproxy addon: inject deception into HTML, alert on canary hits.
 
 Run inside the official mitmproxy image:
-    mitmdump --mode reverse:http://juiceshop:3000 -s proxy/mirage_addon.py
+    mitmdump --mode reverse:http://juiceshop:3000 -s mirage/addon.py
 
 mitmproxy is imported only here; the deception logic lives in import-safe
 modules (payloads / inject / detect) that this addon orchestrates.
@@ -12,9 +12,9 @@ import time
 
 from mitmproxy import http  # noqa: F401  (loaded by mitmproxy at runtime)
 
-from proxy.detect import detect
-from proxy.inject import inject_html
-from proxy.payloads import (
+from mirage.detect import detect
+from mirage.inject import inject_html
+from mirage.payloads import (
     decoy_maze_payload,
     decoy_response,
     fake_login_payload,
@@ -22,7 +22,7 @@ from proxy.payloads import (
     leaked_credential_payload,
     prompt_injection_payload,
 )
-from proxy.traffic import record_request
+from mirage.traffic import record_request
 
 # One canary set for the life of the proxy process.
 PAYLOADS = [

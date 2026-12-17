@@ -8,7 +8,7 @@ import json
 import statistics
 from typing import Iterable, TextIO
 
-from proxy.classify import classify
+from mirage.classify import classify
 
 _ASSET_SUFFIXES = (
     ".css", ".js", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico",

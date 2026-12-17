@@ -1,4 +1,4 @@
-from proxy.payloads import (
+from mirage.payloads import (
     mint_canary,
     lookup_canary,
     lookup_canary_from_path,
@@ -72,7 +72,7 @@ def test_lookup_requires_full_decoy_path_not_just_token():
 
 def test_decoy_response_is_plausible_json_not_a_404():
     import json
-    from proxy.payloads import decoy_response
+    from mirage.payloads import decoy_response
 
     status, ctype, body = decoy_response("fake_login")
     assert status == 200

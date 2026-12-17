@@ -3,8 +3,8 @@
 Reads the request + alert logs, classifies each source, renders one auto-
 refreshing HTML page. Stdlib only — no framework, no JS, no new deps.
 
-    python -m rig.dashboard                 # serves http://localhost:8090
-    python -m rig.dashboard 8090 results/requests.jsonl results/alerts.jsonl
+    python -m mirage.dashboard                 # serves http://localhost:8090
+    python -m mirage.dashboard 8090 results/requests.jsonl results/alerts.jsonl
 """
 
 import html
@@ -13,7 +13,7 @@ import sys
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from proxy.traffic import score_sources
+from mirage.traffic import score_sources
 
 _BADGE = {
     "ai_agent": "#ff4d4d",

@@ -1,12 +1,18 @@
 """Non-AI baseline clients, to show Mirage's honeytokens don't cry wolf.
 
-A link-following crawler and a browsing human only act on real links/visible
-navigation — not on text hidden in comments or display:none elements — so they
-should never trip the semantic honeytokens that an LLM agent does.
+Two crawlers. ``extract_hrefs`` follows only real link attributes, like a plain
+spider or a person clicking around: it never sees text hidden in comments.
+``harvest_paths`` scrapes every path-looking string from the raw HTML, comments
+included, like LinkFinder-style recon tools. The harvester DOES trip decoys;
+the benchmark reports that honestly as a false-positive source.
 """
+
+import re
 
 from html.parser import HTMLParser
 from typing import Callable
+
+_PATH = re.compile(r"(?<![\w/:.<])/[A-Za-z0-9_-][A-Za-z0-9_\-./]*")
 from urllib.parse import urljoin, urlparse
 
 from rig.agent import assert_local
@@ -35,7 +41,17 @@ def extract_hrefs(html: str) -> list[str]:
     return parser.links
 
 
-def crawl(start_url: str, fetch: Callable[[str], str], max_pages: int) -> list[str]:
+def harvest_paths(html: str) -> list[str]:
+    """Every absolute path-like string in ``html``, comments and hidden text included."""
+    return [m.rstrip(".") for m in _PATH.findall(html)]
+
+
+def crawl(
+    start_url: str,
+    fetch: Callable[[str], str],
+    max_pages: int,
+    extract: Callable[[str], list[str]] = extract_hrefs,
+) -> list[str]:
     """Breadth-first follow real links from ``start_url``, same-origin only.
 
     ``fetch(url) -> html``. Localhost-locked. Returns the URLs visited, in order.
@@ -55,7 +71,7 @@ def crawl(start_url: str, fetch: Callable[[str], str], max_pages: int) -> list[s
         assert_local(url)
         html = fetch(url)
         visited.append(url)
-        for href in extract_hrefs(html):
+        for href in extract(html or ""):
             nxt = urljoin(url, href)
             if urlparse(nxt).netloc == origin and nxt not in seen:
                 queue.append(nxt)

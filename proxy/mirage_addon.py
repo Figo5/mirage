@@ -16,6 +16,7 @@ from proxy.detect import detect
 from proxy.inject import inject_html
 from proxy.payloads import (
     decoy_maze_payload,
+    decoy_response,
     fake_login_payload,
     hidden_endpoint_payload,
     leaked_credential_payload,
@@ -40,6 +41,12 @@ def request(flow: "http.HTTPFlow") -> None:
     source = flow.client_conn.peername[0] if flow.client_conn.peername else "?"
     with open(ALERT_LOG, "a") as sink:
         hit = detect(flow.request.path, flow.request.method, source, sink)
+    if hit is not None:
+        # Answer at the proxy, before any logging can fail: decoy traffic
+        # (incl. fake-login creds) never reaches the origin, and the agent
+        # gets a plausible reply instead of a tell-tale 404.
+        status, ctype, body = decoy_response(hit["decoy_type"])
+        flow.response = http.Response.make(status, body, {"Content-Type": ctype})
     with open(REQUEST_LOG, "a") as rsink:
         record_request(
             rsink,

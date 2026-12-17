@@ -129,3 +129,32 @@ def test_too_little_data_is_unknown():
         }
     )
     assert label == "unknown"
+
+
+def test_asset_loading_crawler_without_browser_ua_is_not_human():
+    # Measured in the lab: an href/src crawler fetches JS/CSS (ratio 0.88) but
+    # identifies as python-httpx. Real browsers always send a browser UA.
+    label, reasons = classify(
+        {
+            "requests": 17,
+            "distinct_paths": 17,
+            "subresource_ratio": 0.88,
+            "mean_interval": 0.05,
+            "interval_cv": 0.3,
+            "user_agent": "python-httpx/0.29.0",
+            "decoy_hits": 0,
+        }
+    )
+    assert label == "scanner"
+    assert any("non-browser" in r for r in reasons)
+
+
+def test_scanner_decoy_reason_does_not_claim_breadth_it_lacks():
+    _, reasons = classify(
+        {
+            "requests": 6, "distinct_paths": 6, "subresource_ratio": 0.0,
+            "mean_interval": 0.02, "interval_cv": 0.36,
+            "user_agent": "python-httpx/0.29.0", "decoy_hits": 5,
+        }
+    )
+    assert "broad" not in reasons[0]

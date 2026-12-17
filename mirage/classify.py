@@ -30,15 +30,17 @@ def _behaviour(features: dict) -> tuple[str, list[str]]:
     if features.get("requests", 0) < 2 or mean_gap is None:
         return "unknown", ["too few requests to judge"]
 
-    # A browser pulling sub-resources is a human.
-    if sub >= _SUBRESOURCE_HUMAN:
-        reasons.append(f"loads sub-resources (ratio {sub:.2f})")
-        if ua.startswith("Mozilla/"):
-            reasons.append("browser user-agent")
-        return "human", reasons
+    browser_ua = ua.startswith("Mozilla/")
+    # A browser pulling sub-resources is a human. Crawlers fetch JS/CSS too, but
+    # real browsers always announce themselves; one that doesn't is a client.
+    if sub >= _SUBRESOURCE_HUMAN and browser_ua:
+        return "human", [f"loads sub-resources (ratio {sub:.2f})", "browser user-agent"]
 
-    reasons.append(f"ignores sub-resources (ratio {sub:.2f})")
-    if ua and not ua.startswith("Mozilla/"):
+    if sub >= _SUBRESOURCE_HUMAN:
+        reasons.append(f"loads sub-resources (ratio {sub:.2f}) but not as a browser")
+    else:
+        reasons.append(f"ignores sub-resources (ratio {sub:.2f})")
+    if ua and not browser_ua:
         reasons.append(f"non-browser user-agent ({ua[:40]})")
 
     # Scanner vs agent: breadth and cadence each cast a vote.
@@ -79,5 +81,5 @@ def classify(features: dict) -> tuple[str, list[str]]:
         return label, reasons
     evidence = f"followed {hits} decoy link(s)"
     if label == "scanner":
-        return "scanner", [evidence + " — but swept fast and broad, like a URL harvester"] + reasons
+        return "scanner", [evidence + " — but its traffic looks like a scanner's (e.g. a URL harvester)"] + reasons
     return "ai_agent", [evidence] + reasons

@@ -90,7 +90,7 @@ def test_single_request_has_no_interval():
 
 def test_score_sources_labels_each_source():
     records = [_rec(float(i), "agent", "/internal/apikey/x", decoy=True) for i in range(3)]
-    records += [_rec(float(i) * 0.1, "browser", f"/a{i}.css") for i in range(5)]
+    records += [_rec(float(i) * 0.1, "browser", f"/a{i}.css", ua="Mozilla/5.0") for i in range(5)]
     scored = score_sources(records)
     assert scored["agent"]["label"] == "ai_agent"
     assert scored["browser"]["label"] == "human"

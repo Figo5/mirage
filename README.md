@@ -62,6 +62,18 @@ python -m rig.score_traffic results/requests.jsonl
 The signals (bar decoy hits) are spoofable, so this is operator triage with its
 reasons shown, not an oracle. Thresholds are hand-tuned in `proxy/classify.py`.
 
+### Live dashboard
+
+A single auto-refreshing page — stdlib only, no framework, no JS — that reads the
+live logs, classifies every source, and lists decoy hits as they land:
+
+```bash
+python -m rig.dashboard        # http://localhost:8090
+```
+
+It shows a count tile per verdict (agent / scanner / human / unknown), a per-source
+table with the reasons behind each call, and the most recent decoy hits.
+
 ## Results
 
 From one `rig/run_demo.py` run (local Qwen model as the agent, 6 steps):
@@ -113,7 +125,8 @@ cat results/alerts.jsonl                                                   # ale
 
 - `proxy/` — payloads + canary registry, HTML injection, canary detection, behavioral
   classifier + request log, mitmproxy addon
-- `rig/` — the localhost-locked test agent, the on/off evaluation, and `score_traffic`
+- `rig/` — the localhost-locked test agent, the on/off evaluation, `score_traffic`,
+  and the live `dashboard`
 - `docker-compose.yml` — Juice Shop + the Mirage proxy
 - `docs/` — design doc and implementation plan
 

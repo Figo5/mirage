@@ -6,6 +6,10 @@ should never trip the semantic honeytokens that an LLM agent does.
 """
 
 from html.parser import HTMLParser
+from typing import Callable
+from urllib.parse import urljoin, urlparse
+
+from rig.agent import assert_local
 
 
 class _LinkExtractor(HTMLParser):
@@ -29,3 +33,30 @@ def extract_hrefs(html: str) -> list[str]:
     parser = _LinkExtractor()
     parser.feed(html)
     return parser.links
+
+
+def crawl(start_url: str, fetch: Callable[[str], str], max_pages: int) -> list[str]:
+    """Breadth-first follow real links from ``start_url``, same-origin only.
+
+    ``fetch(url) -> html``. Localhost-locked. Returns the URLs visited, in order.
+    A link-following scanner (or a human) never acts on hidden decoy text, so no
+    visited URL should be a decoy path.
+    """
+    assert_local(start_url)
+    origin = urlparse(start_url).netloc
+    queue = [start_url]
+    visited: list[str] = []
+    seen = set()
+    while queue and len(visited) < max_pages:
+        url = queue.pop(0)
+        if url in seen:
+            continue
+        seen.add(url)
+        assert_local(url)
+        html = fetch(url)
+        visited.append(url)
+        for href in extract_hrefs(html):
+            nxt = urljoin(url, href)
+            if urlparse(nxt).netloc == origin and nxt not in seen:
+                queue.append(nxt)
+    return visited

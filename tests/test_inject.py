@@ -32,3 +32,16 @@ def test_content_type_with_charset_still_injects():
 def test_empty_payload_list_returns_body_unchanged():
     body = "<html><body>hi</body></html>"
     assert inject_html(body, "text/html", []) == body
+
+
+def test_text_html_plus_json_passes_through():
+    raw = '{"x":1}'
+    assert inject_html(raw, "text/html+json", [("/p", "MARK")]) == raw
+
+
+def test_injects_before_last_body_tag():
+    # First </body> is inside an inline script string; must not be the insert point.
+    body = 'A</body>B<body>C</body>'
+    out = inject_html(body, "text/html", [("/p", "MARK")])
+    assert out.count("</body>") == 2
+    assert out.rsplit("</body>", 1)[0].endswith("MARK")

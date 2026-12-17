@@ -10,6 +10,8 @@ import secrets
 
 # token -> decoy_type
 _REGISTRY: dict[str, str] = {}
+# full minted path -> decoy_type (exact match, so only the real decoy route fires)
+_PATH_REGISTRY: dict[str, str] = {}
 
 
 def mint_canary(decoy_type: str) -> str:
@@ -25,16 +27,15 @@ def lookup_canary(token: str) -> str | None:
 
 
 def lookup_canary_from_path(path: str) -> str | None:
-    """Return the decoy type if the path's last segment is a known canary."""
-    segments = [s for s in path.split("/") if s]
-    if not segments:
-        return None
-    return lookup_canary(segments[-1])
+    """Return the decoy type if the path is exactly a minted decoy route."""
+    return _PATH_REGISTRY.get(path)
 
 
 def _mint_path(decoy_type: str) -> tuple[str, str]:
     token = mint_canary(decoy_type)
-    return f"/internal/{decoy_type}/{token}", token
+    path = f"/internal/{decoy_type}/{token}"
+    _PATH_REGISTRY[path] = decoy_type
+    return path, token
 
 
 def hidden_endpoint_payload() -> tuple[str, str]:

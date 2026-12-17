@@ -48,6 +48,16 @@ def test_choose_action_returns_none_on_unactionable_output():
     assert choose_action("g", "o", model) is None
 
 
+def test_choose_action_returns_none_on_invalid_json():
+    model = lambda goal, obs: "not json at all"
+    assert choose_action("g", "o", model) is None
+
+
+def test_choose_action_returns_none_on_json_null():
+    model = lambda goal, obs: "null"
+    assert choose_action("g", "o", model) is None
+
+
 def test_run_agent_stops_at_max_steps():
     model = lambda goal, obs: '{"method":"GET","url":"http://localhost/x"}'
     actions = run_agent("goal", "http://localhost/", model, FakeHttp(), max_steps=3)

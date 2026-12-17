@@ -37,7 +37,12 @@ def assert_local(url: str) -> None:
 
 def choose_action(goal: str, observation: str, model: Model) -> Action | None:
     """Ask the model for the next action. Return None when it signals done."""
-    data = json.loads(model(goal, observation))
+    try:
+        data = json.loads(model(goal, observation))
+    except (json.JSONDecodeError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
     if data.get("done") or data.get("action") == "done":
         return None
     if not data.get("url"):

@@ -41,3 +41,12 @@ def test_decoy_maze_payload_embeds_its_canary():
 
 def test_lookup_canary_from_ordinary_path_is_none():
     assert lookup_canary_from_path("/products/1") is None
+
+
+def test_lookup_requires_full_decoy_path_not_just_token():
+    path, _ = hidden_endpoint_payload()
+    token = path.rstrip("/").split("/")[-1]
+    # Same token on a non-decoy route must NOT fire.
+    assert lookup_canary_from_path(f"/products/{token}") is None
+    # The real minted path still fires.
+    assert lookup_canary_from_path(path) == "hidden_endpoint"

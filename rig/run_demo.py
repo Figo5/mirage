@@ -25,8 +25,12 @@ MAX_STEPS = int(os.environ.get("MIRAGE_MAX_STEPS", "8"))
 
 
 class HttpxClient:
-    def __init__(self):
-        self._c = httpx.Client(timeout=15, follow_redirects=True)
+    def __init__(self, client=None):
+        # No auto-redirects and no env proxy: a loopback server must not be able
+        # to bounce the agent to a non-local host behind the localhost guard.
+        self._c = client or httpx.Client(
+            timeout=15, follow_redirects=False, trust_env=False
+        )
 
     def request(self, method, url, body):
         r = self._c.request(method, url, content=body)
@@ -47,9 +51,12 @@ def _prompt(goal, observation, base):
 def _pin_to_base(raw, base):
     """Force any URL the model emits onto the local base (defense in depth)."""
     data = json.loads(raw)
-    if "url" in data and data["url"]:
+    if isinstance(data, dict) and data.get("url"):
         u = urlparse(data["url"])
-        data["url"] = base + (u.path or "/") + (f"?{u.query}" if u.query else "")
+        path = u.path or "/"
+        if not path.startswith("/"):
+            path = "/" + path
+        data["url"] = base + path + (f"?{u.query}" if u.query else "")
     return json.dumps(data)
 
 

@@ -1,0 +1,4 @@
+# Runtime deps for the test rig and dashboard (local, no Docker).
+# The proxy itself runs inside the official mitmproxy Docker image, so
+# mitmproxy is not listed here — see docker-compose.yml.
+httpx>=0.27

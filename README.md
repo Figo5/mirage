@@ -4,6 +4,8 @@ Mirage is a **deception reverse-proxy** you put in front of a web app. It quietl
 injects honeytokens and decoys into pages; when an autonomous AI agent reads and
 acts on them, it (a) reveals itself and (b) wastes its steps on dead ends.
 
+![Mirage dashboard — a human, a scanner and an AI agent, each classified from behaviour, with the agent caught on two decoy hits](docs/dashboard.jpg)
+
 ## Why
 
 In November 2026 the FBI issued a [FLASH advisory on ARTEX](https://www.bleepingcomputer.com/news/security/fbi-warns-artex-ai-hacking-tool-is-powering-global-cyberattacks/),
@@ -101,7 +103,7 @@ model.
 
 ```bash
 docker compose up -d                      # Juice Shop + Mirage proxy
-python -m venv .venv && ./.venv/bin/pip install httpx
+python -m venv .venv && ./.venv/bin/pip install -r requirements.txt
 MIRAGE_MODEL=<your-ollama-model> ./.venv/bin/python -m rig.run_demo
 cat results/metrics.md
 ```
@@ -117,9 +119,11 @@ cat results/alerts.jsonl                                                   # ale
 ## Tests
 
 ```bash
-./.venv/bin/pip install pytest httpx
+./.venv/bin/pip install -r requirements-dev.txt
 ./.venv/bin/python -m pytest -q
 ```
+
+CI (`.github/workflows/ci.yml`) runs the suite on every push and pull request.
 
 ## Layout
 
@@ -134,3 +138,7 @@ cat results/alerts.jsonl                                                   # ale
 
 Defensive/research tool. Targets are your own local lab only; the test agent refuses
 any non-loopback host. Do not point it at systems you don't own.
+
+## License
+
+[MIT](LICENSE). It's a permissive default — swap it if you want different terms.

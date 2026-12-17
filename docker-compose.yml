@@ -1,26 +1,43 @@
+# Lab: Mirage in front of OWASP Juice Shop, built from this repo's Dockerfile.
+# Two proxies from the same image so the benchmark compares like with like:
+#   :8081  deceive  (decoys injected, decoy hits answered at the proxy)
+#   :8082  observe  (traffic untouched; the control arm)
+# Dashboard on http://127.0.0.1:8090 (user: anything, password: mirage-lab
+# unless MIRAGE_DASHBOARD_PASSWORD is set).
 services:
   juiceshop:
     image: bkimminich/juice-shop
-    # Published so the deception-OFF control run can hit it directly.
-    ports:
-      - "3000:3000"
 
   mirage:
-    image: mitmproxy/mitmproxy
-    depends_on:
-      - juiceshop
-    working_dir: /repo
+    build: .
+    image: mirage:lab
+    depends_on: [juiceshop]
     environment:
-      - PYTHONPATH=/repo
-      - MIRAGE_ALERT_LOG=/repo/results/alerts.jsonl
-      - MIRAGE_REQUEST_LOG=/repo/results/requests.jsonl
+      MIRAGE_UPSTREAM: http://juiceshop:3000
     volumes:
-      - ./:/repo
-    command: >
-      mitmdump
-      --mode reverse:http://juiceshop:3000
-      --listen-host 0.0.0.0 --listen-port 8080
-      --set block_global=false
-      -s proxy/mirage_addon.py
+      - ./results/deceive:/data
     ports:
-      - "8081:8080"
+      - "127.0.0.1:8081:8080"
+
+  mirage-observe:
+    image: mirage:lab
+    depends_on: [mirage, juiceshop]
+    environment:
+      MIRAGE_UPSTREAM: http://juiceshop:3000
+    volumes:
+      - ./results/observe:/data
+      - ./lab/observe.toml:/config/mirage.toml:ro
+    ports:
+      - "127.0.0.1:8082:8080"
+
+  dashboard:
+    image: mirage:lab
+    command: dashboard
+    depends_on: [mirage]
+    environment:
+      MIRAGE_DASHBOARD_HOST: 0.0.0.0
+      MIRAGE_DASHBOARD_PASSWORD: ${MIRAGE_DASHBOARD_PASSWORD:-mirage-lab}
+    volumes:
+      - ./results/deceive:/data:ro
+    ports:
+      - "127.0.0.1:8090:8090"

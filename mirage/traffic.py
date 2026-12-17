@@ -8,7 +8,7 @@ import json
 import statistics
 from typing import Iterable, TextIO
 
-from proxy.classify import classify
+from mirage.classify import classify
 
 _ASSET_SUFFIXES = (
     ".css", ".js", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico",
@@ -37,6 +37,19 @@ def record_request(
     }
     sink.write(json.dumps(rec) + "\n")
     return rec
+
+
+def redact_path(path: str) -> str:
+    """Remove the fragment and redact query values while preserving names."""
+    path_without_fragment = path.partition("#")[0]
+    base, _, query = path_without_fragment.partition("?")
+    if not query:
+        return path_without_fragment
+    redacted = "&".join(
+        f"{parameter.partition('=')[0]}=REDACTED" if parameter else ""
+        for parameter in query.split("&")
+    )
+    return f"{base}?{redacted}"
 
 
 def _is_asset(path: str) -> bool:

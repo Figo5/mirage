@@ -1,7 +1,7 @@
 import io
 import json
 
-from proxy.alerts import record_alert
+from mirage.alerts import record_alert
 
 
 def test_record_alert_writes_json_line_with_fields():

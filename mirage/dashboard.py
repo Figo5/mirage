@@ -3,17 +3,23 @@
 Reads the request + alert logs, classifies each source, renders one auto-
 refreshing HTML page. Stdlib only — no framework, no JS, no new deps.
 
-    python -m rig.dashboard                 # serves http://localhost:8090
-    python -m rig.dashboard 8090 results/requests.jsonl results/alerts.jsonl
+    python -m mirage.dashboard                 # serves http://localhost:8090
+    python -m mirage.dashboard 8090 results/requests.jsonl results/alerts.jsonl
 """
 
+import base64
+import binascii
+import hmac
 import html
+import ipaddress
 import json
+import os
+import socket
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
-from proxy.traffic import score_sources
+from mirage.traffic import score_sources
 
 _BADGE = {
     "ai_agent": "#ff4d4d",
@@ -24,12 +30,29 @@ _BADGE = {
 _REFRESH = 3  # seconds
 
 
-def _read_jsonl(path: str) -> list[dict]:
+def _read_jsonl(path: str, max_bytes: int = 2_000_000) -> list[dict]:
     try:
-        with open(path) as f:
-            return [json.loads(line) for line in f if line.strip()]
+        with open(path, "rb", buffering=0) as f:
+            size = f.seek(0, os.SEEK_END)
+            start = max(0, size - max_bytes)
+            f.seek(start)
+            tail = f.read(size - start)
     except FileNotFoundError:
         return []
+
+    if start:
+        # The first line may begin before the read window.
+        tail = tail.partition(b"\n")[2]
+
+    records = []
+    for line in tail.split(b"\n"):
+        try:
+            record = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(record, dict):
+            records.append(record)
+    return records
 
 
 def render_dashboard(scored: dict[str, dict], alerts: list[dict]) -> str:
@@ -98,12 +121,41 @@ th{{color:#8b949e;font-weight:600;font-size:11px;text-transform:uppercase}}
 
 def _page(req_log: str, alert_log: str) -> bytes:
     scored = score_sources(_read_jsonl(req_log))
-    return render_dashboard(scored, _read_jsonl(alert_log)).encode()
+    return render_dashboard(scored, _read_jsonl(alert_log)).encode("utf-8", "replace")
 
 
-def serve(port: int, req_log: str, alert_log: str) -> None:
+def make_server(
+    host: str, port: int, req_log: str, alert_log: str, password: str | None
+) -> HTTPServer:
+    if host.lower() == "localhost":
+        host = "127.0.0.1"
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        address = None
+    if not password and (address is None or not address.is_loopback):
+        raise SystemExit("MIRAGE_DASHBOARD_PASSWORD is required for a non-loopback dashboard host")
+    expected_password = password.encode() if password else None
+
     class Handler(BaseHTTPRequestHandler):
+        def authorized(self, expected: bytes) -> bool:
+            scheme, _, token = self.headers.get("Authorization", "").partition(" ")
+            if scheme.lower() != "basic":
+                return False
+            try:
+                credentials = base64.b64decode(token.strip(), validate=True)
+            except (binascii.Error, ValueError):
+                return False
+            _, separator, supplied_password = credentials.partition(b":")
+            return bool(separator) and hmac.compare_digest(supplied_password, expected)
+
         def do_GET(self):
+            if expected_password is not None and not self.authorized(expected_password):
+                self.send_response(401)
+                self.send_header("WWW-Authenticate", 'Basic realm="mirage"')
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             body = _page(req_log, alert_log)
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -114,15 +166,31 @@ def serve(port: int, req_log: str, alert_log: str) -> None:
         def log_message(self, *a):  # quiet
             pass
 
-    print(f"Mirage dashboard on http://localhost:{port}  (Ctrl-C to stop)")
-    HTTPServer(("127.0.0.1", port), Handler).serve_forever()
+    if isinstance(address, ipaddress.IPv6Address):
+        class IPv6Server(HTTPServer):
+            address_family = socket.AF_INET6
+
+        return IPv6Server((host, port), Handler)
+    return HTTPServer((host, port), Handler)
+
+
+def serve(
+    port: int, req_log: str, alert_log: str, *,
+    host: str = "127.0.0.1", password: str | None = None,
+) -> None:
+    with make_server(host, port, req_log, alert_log, password) as server:
+        url_host = f"[{host}]" if ":" in host else host
+        print(f"Mirage dashboard on http://{url_host}:{server.server_port}  (Ctrl-C to stop)")
+        server.serve_forever()
 
 
 def main(argv: list[str]) -> int:
-    port = int(argv[1]) if len(argv) > 1 else 8090
-    req_log = argv[2] if len(argv) > 2 else "results/requests.jsonl"
-    alert_log = argv[3] if len(argv) > 3 else "results/alerts.jsonl"
-    serve(port, req_log, alert_log)
+    host = os.environ.get("MIRAGE_DASHBOARD_HOST", "127.0.0.1")
+    port = int(argv[1] if len(argv) > 1 else os.environ.get("MIRAGE_DASHBOARD_PORT", "8090"))
+    state_dir = os.environ.get("MIRAGE_STATE_DIR", "/data")
+    req_log = argv[2] if len(argv) > 2 else os.path.join(state_dir, "requests.jsonl")
+    alert_log = argv[3] if len(argv) > 3 else os.path.join(state_dir, "alerts.jsonl")
+    serve(port, req_log, alert_log, host=host, password=os.environ.get("MIRAGE_DASHBOARD_PASSWORD"))
     return 0
 
 

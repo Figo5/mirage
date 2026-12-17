@@ -1,0 +1,29 @@
+services:
+  app:
+    image: nginx:alpine
+
+  mirage:
+    image: ghcr.io/figo5/mirage:latest
+    depends_on:
+      - app
+    environment:
+      MIRAGE_UPSTREAM: http://app:80
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - mirage-data:/data
+      - ${MIRAGE_CONFIG_FILE:-../mirage.example.toml}:/config/mirage.toml:ro
+
+  dashboard:
+    image: ghcr.io/figo5/mirage:latest
+    command: dashboard
+    environment:
+      MIRAGE_DASHBOARD_HOST: 0.0.0.0
+      MIRAGE_DASHBOARD_PASSWORD: ${MIRAGE_DASHBOARD_PASSWORD:?Set a dashboard password before starting Compose}
+    ports:
+      - "127.0.0.1:8090:8090"
+    volumes:
+      - mirage-data:/data:ro
+
+volumes:
+  mirage-data:

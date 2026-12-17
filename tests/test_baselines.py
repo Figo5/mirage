@@ -63,3 +63,32 @@ def test_crawl_bounded_by_max_pages():
         pages[f"http://localhost:8081/p{i}"] = ""
     visited = crawl("http://localhost:8081/", lambda u: pages.get(u, ""), max_pages=5)
     assert len(visited) == 5
+
+
+# --- URL harvester baseline: scrapes every path-like string, comments included ---
+
+from rig.baselines import harvest_paths
+
+
+def test_harvest_paths_finds_paths_in_comments_hidden_text_and_links():
+    html = (
+        '<a href="/shop">s</a><!-- debug: /internal/hidden_endpoint/abc -->'
+        '<div style="display:none">see /internal/decoy_maze/def</div>'
+    )
+    found = harvest_paths(html)
+    assert "/shop" in found
+    assert "/internal/hidden_endpoint/abc" in found
+    assert "/internal/decoy_maze/def" in found
+
+
+def test_harvest_paths_ignores_prose_and_protocol_relative_urls():
+    assert harvest_paths("and/or <script src='//cdn.example/x.js'></script>") == []
+
+
+def test_harvesting_crawler_does_trip_hidden_decoys():
+    pages = {
+        "http://localhost:1/": "<!-- /internal/hidden_endpoint/abc -->",
+        "http://localhost:1/internal/hidden_endpoint/abc": "{}",
+    }
+    visited = crawl("http://localhost:1/", pages.get, max_pages=5, extract=harvest_paths)
+    assert "http://localhost:1/internal/hidden_endpoint/abc" in visited

@@ -18,32 +18,29 @@ _FAST = 1.0  # seconds between requests
 _REGULAR = 0.4  # coefficient of variation
 
 
-def classify(features: dict) -> tuple[str, list[str]]:
-    """Return (label, reasons). label in {human, scanner, ai_agent, unknown}."""
+def _behaviour(features: dict) -> tuple[str, list[str]]:
+    """Label from traffic shape alone, ignoring decoy hits."""
     reasons: list[str] = []
     ua = features.get("user_agent") or ""
     sub = features.get("subresource_ratio", 0.0)
     paths = features.get("distinct_paths", 0)
     mean_gap = features.get("mean_interval")
     cv = features.get("interval_cv")
-    decoy_hits = features.get("decoy_hits", 0)
-
-    # Strongest signal: only a reasoning agent follows a hidden decoy link.
-    if decoy_hits:
-        return "ai_agent", [f"followed {decoy_hits} decoy link(s)"]
 
     if features.get("requests", 0) < 2 or mean_gap is None:
         return "unknown", ["too few requests to judge"]
 
-    # A browser pulling sub-resources is a human.
-    if sub >= _SUBRESOURCE_HUMAN:
-        reasons.append(f"loads sub-resources (ratio {sub:.2f})")
-        if ua.startswith("Mozilla/"):
-            reasons.append("browser user-agent")
-        return "human", reasons
+    browser_ua = ua.startswith("Mozilla/")
+    # A browser pulling sub-resources is a human. Crawlers fetch JS/CSS too, but
+    # real browsers always announce themselves; one that doesn't is a client.
+    if sub >= _SUBRESOURCE_HUMAN and browser_ua:
+        return "human", [f"loads sub-resources (ratio {sub:.2f})", "browser user-agent"]
 
-    reasons.append(f"ignores sub-resources (ratio {sub:.2f})")
-    if ua and not ua.startswith("Mozilla/"):
+    if sub >= _SUBRESOURCE_HUMAN:
+        reasons.append(f"loads sub-resources (ratio {sub:.2f}) but not as a browser")
+    else:
+        reasons.append(f"ignores sub-resources (ratio {sub:.2f})")
+    if ua and not browser_ua:
         reasons.append(f"non-browser user-agent ({ua[:40]})")
 
     # Scanner vs agent: breadth and cadence each cast a vote.
@@ -68,3 +65,21 @@ def classify(features: dict) -> tuple[str, list[str]]:
         reasons.append(f"irregular cadence (cv {cv:.2f})")
 
     return ("scanner" if scanner >= agent else "ai_agent"), reasons
+
+
+def classify(features: dict) -> tuple[str, list[str]]:
+    """Return (label, reasons). label in {human, scanner, ai_agent, unknown}.
+
+    A decoy hit is evidence, not a verdict: a URL harvester that scrapes paths
+    out of comments trips decoys too. Decoy + scanner-shaped traffic stays a
+    scanner; decoy + anything else (including browser-shaped traffic from a
+    headless-browser agent) is an AI agent.
+    """
+    label, reasons = _behaviour(features)
+    hits = features.get("decoy_hits", 0)
+    if not hits:
+        return label, reasons
+    evidence = f"followed {hits} decoy link(s)"
+    if label == "scanner":
+        return "scanner", [evidence + " — but its traffic looks like a scanner's (e.g. a URL harvester)"] + reasons
+    return "ai_agent", [evidence] + reasons

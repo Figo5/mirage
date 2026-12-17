@@ -1,0 +1,21 @@
+# Choose "deceive" to inject and answer decoys or "observe" to pass traffic through.
+mode = "deceive"
+
+# Decoy types to inject in deceive mode.
+decoys = ["hidden_endpoint", "prompt_injection", "decoy_maze", "fake_login", "leaked_credential"]
+
+# Path prefixes eligible for injection.
+include_paths = ["/"]
+
+# Path prefixes to skip. These take precedence over include_paths.
+exclude_paths = []
+
+# Skip HTML bodies larger than this many bytes.
+max_inject_bytes = 5000000
+
+[alerts]
+# POST each alert as JSON to this URL. An empty string disables delivery.
+webhook_url = ""
+
+# Replace query-string values with REDACTED in logs.
+redact_query = true

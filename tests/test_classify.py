@@ -50,8 +50,9 @@ def test_narrow_slow_irregular_client_is_ai_agent():
     assert label == "ai_agent"
 
 
-def test_decoy_hit_forces_ai_agent():
-    # Even broad+fast traffic is an agent once it follows a hidden decoy link.
+def test_decoy_hit_with_scanner_behaviour_is_a_scanner():
+    # A URL harvester scrapes decoy paths out of comments and sweeps them fast:
+    # the decoy hit is evidence, but the behaviour says scanner, not agent.
     label, reasons = classify(
         {
             "requests": 40,
@@ -61,6 +62,54 @@ def test_decoy_hit_forces_ai_agent():
             "interval_cv": 0.1,
             "user_agent": "python-httpx/0.27",
             "decoy_hits": 2,
+        }
+    )
+    assert label == "scanner"
+    assert any("decoy" in r for r in reasons)
+
+
+def test_decoy_hit_with_browser_behaviour_is_an_ai_agent():
+    # A browser-driven agent loads assets like a human; only the decoy gives it away.
+    label, reasons = classify(
+        {
+            "requests": 30,
+            "distinct_paths": 6,
+            "subresource_ratio": 0.7,
+            "mean_interval": 2.5,
+            "interval_cv": 0.9,
+            "user_agent": "Mozilla/5.0 (X11) HeadlessChrome/120",
+            "decoy_hits": 1,
+        }
+    )
+    assert label == "ai_agent"
+    assert any("decoy" in r for r in reasons)
+
+
+def test_decoy_hit_with_agent_behaviour_is_an_ai_agent():
+    label, _ = classify(
+        {
+            "requests": 6,
+            "distinct_paths": 4,
+            "subresource_ratio": 0.0,
+            "mean_interval": 4.0,
+            "interval_cv": 0.7,
+            "user_agent": "python-httpx/0.27",
+            "decoy_hits": 1,
+        }
+    )
+    assert label == "ai_agent"
+
+
+def test_single_decoy_request_is_an_ai_agent():
+    label, reasons = classify(
+        {
+            "requests": 1,
+            "distinct_paths": 1,
+            "subresource_ratio": 0.0,
+            "mean_interval": None,
+            "interval_cv": None,
+            "user_agent": "curl/8",
+            "decoy_hits": 1,
         }
     )
     assert label == "ai_agent"

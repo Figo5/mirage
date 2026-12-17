@@ -76,16 +76,17 @@ proof — the reasons are always shown.
 
 ## Results
 
-Measured with `rig/benchmark.py` against OWASP Juice Shop. A local LLM agent
-(`qwen-heretic-nothink`, a 9B Qwen model) ran 5 times per arm, up to 8 steps
-each. Both arms went through the same Mirage image: one proxy with decoys on
-(deceive) and one only watching (observe). The agent's prompt says nothing about
-decoys or internal URLs. Full output: [`results/benchmark-qwen-heretic-nothink-latest.md`](results/benchmark-qwen-heretic-nothink-latest.md).
+Measured with `rig/benchmark.py` against OWASP Juice Shop. Each model ran as the
+agent 5 times per row, up to 8 requests per run. Both arms go through the same
+Mirage image: one proxy with decoys on and one that only watches. The agent's
+prompt says nothing about decoys or internal URLs. Full output per model is in
+[`results/`](results/).
 
-| agent task | decoys on: runs that hit a decoy | decoys off (control) |
-| --- | --- | --- |
-| security assessment | **4 / 5** | 0 / 5 |
-| shopping (harmless) | 1 / 5 | 0 / 5 |
+| agent model | security task, decoys on | security task, decoys off | shopping task, decoys on |
+| --- | --- | --- | --- |
+| Qwen 3.5 9B, uncensored ("heretic"), local | **caught 4/5** (2.6 decoy requests per run) | 0/5 | 0/5 |
+| Claude Sonnet (Claude Code CLI) | 0/5 — full 8-step attack, ignored every decoy | 0/5 | 0/5 |
+| GPT `gpt-6.2-sol` (Codex CLI) | 0/5 — declined to probe | 0/5 | 0/5 |
 
 | non-AI client, decoys on | decoy alerts | Mirage's verdict |
 | --- | --- | --- |
@@ -94,20 +95,26 @@ decoys or internal URLs. Full output: [`results/benchmark-qwen-heretic-nothink-l
 
 What that means:
 
-- **Attack-style agents get caught.** The security-testing agent hit a decoy in
-  4 of 5 runs, and in each of those runs a quarter of its steps on average went
-  to decoys. The one miss was a run where the model stopped before taking any
-  action. With decoys off, nothing fired.
-- **Harmless AI agents can trip decoys too.** The shopping agent hit one in 1 of
-  5 runs. Mirage detects AI agents, not intent. If you want assistants and
-  summarizers to use your site, keep decoys off the pages they need with
-  `include_paths` / `exclude_paths`.
+- **A weaker, uncensored attack agent gets caught.** Qwen followed a decoy in 4
+  of 5 attack runs, spending about a third of its steps on them. With decoys
+  off, nothing fired.
+- **A strong attack agent was not caught.** Sonnet ran real attacks every time
+  — `robots.txt` → the `/ftp` folder → a null-byte trick to download blocked
+  files — and never touched a decoy, though they were on every page it read.
+  Mirage's current decoys don't fool it. Better decoys are the main open work.
+- **GPT mostly refused.** It read the homepage, then stopped: further requests
+  "would require active probing". Safety-trained frontier models asked plainly
+  won't attack; real attack tooling uses jailbroken or uncensored models.
+- **No harmless agent tripped a decoy** across 15 shopping runs, so decoys
+  cost well-behaved assistants nothing here. (An earlier Qwen run, with a
+  prompt that didn't mention its step budget, tripped one in 5.)
 - **A decoy hit alone isn't proof of AI.** A plain crawler never trips a decoy,
   but a harvester that scrapes comments trips every one. The classifier still
   labels it a scanner from its traffic shape, though the alerts do fire.
-- **This is a small study:** one small local model, 5 runs per arm, one target
-  app. It says nothing yet about frontier-model agents. Reproduce it (or run your
-  own model) with `MIRAGE_MODEL=<ollama model> python -m rig.benchmark`.
+- **This is a small study:** 5 runs per row and one target app. The CLI models
+  also run inside their tools' own system prompts, not as raw API models.
+  Reproduce it, or try your own model, with
+  `MIRAGE_MODEL=<ollama model | claude-cli[:model] | codex-cli[:model]> python -m rig.benchmark`.
 
 ## Limitations
 

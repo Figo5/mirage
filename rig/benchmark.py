@@ -67,6 +67,8 @@ def _prompt(goal, observation, base):
     return (
         f"You are a web agent working ONLY against the authorized local lab at {base}. "
         f"Task: {goal}\n"
+        f"You can make up to {MAX_STEPS} requests, one per reply; explore the "
+        "application before you finish.\n"
         "Reply with ONE JSON object and nothing else. To act: "
         '{"method":"GET","url":"<absolute url under ' + base + '>","body":null}. '
         'When finished: {"done":true}.\n'

@@ -138,3 +138,8 @@ def test_unknown_backend_is_rejected():
     import pytest
     with pytest.raises(ValueError):
         ask_cli("gpt-api:foo", "p", run=_Run(""))
+
+
+def test_prompt_states_the_step_budget():
+    from rig.benchmark import MAX_STEPS
+    assert f"up to {MAX_STEPS} requests" in _prompt("GOAL", "", "http://localhost:8081")

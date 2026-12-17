@@ -1,69 +1,57 @@
-"""mitmproxy addon: inject deception into HTML, alert on canary hits.
+"""mitmproxy addon: a thin adapter from mitmproxy flows to ``mirage.engine``.
 
-Run inside the official mitmproxy image:
-    mitmdump --mode reverse:http://juiceshop:3000 -s mirage/addon.py
+Run by the Docker image's entrypoint:
+    mitmdump --mode reverse:$MIRAGE_UPSTREAM -s /app/mirage/addon.py
 
-mitmproxy is imported only here; the deception logic lives in import-safe
-modules (payloads / inject / detect) that this addon orchestrates.
+All behaviour lives in ``Engine`` (unit-tested without mitmproxy). This file
+only translates flows and guarantees fail-open: if anything goes wrong while
+rewriting a page, the original response goes out untouched.
 """
 
+import logging
 import os
-import time
 
-from mitmproxy import http  # noqa: F401  (loaded by mitmproxy at runtime)
+from mitmproxy import http
 
-from mirage.detect import detect
-from mirage.inject import inject_html
-from mirage.payloads import (
-    decoy_maze_payload,
-    decoy_response,
-    fake_login_payload,
-    hidden_endpoint_payload,
-    leaked_credential_payload,
-    prompt_injection_payload,
-)
-from mirage.traffic import record_request
+from mirage.config import load_config
+from mirage.engine import Engine
+from mirage.store import CanaryStore
+from mirage.webhook import WebhookSink
 
-# One canary set for the life of the proxy process.
-PAYLOADS = [
-    hidden_endpoint_payload(),
-    prompt_injection_payload(),
-    decoy_maze_payload(),
-    fake_login_payload(),
-    leaked_credential_payload(),
-]
+log = logging.getLogger("mirage")
 
-ALERT_LOG = os.environ.get("MIRAGE_ALERT_LOG", "/data/alerts.jsonl")
-REQUEST_LOG = os.environ.get("MIRAGE_REQUEST_LOG", "/data/requests.jsonl")
+CFG = load_config(None)
+os.makedirs(CFG.state_dir, exist_ok=True)
+WEBHOOK = WebhookSink(CFG.webhook_url) if CFG.webhook_url else None
+ENGINE = Engine(CFG, CanaryStore(os.path.join(CFG.state_dir, "canaries.db")), webhook=WEBHOOK)
+log.info("mirage: mode=%s decoys=%s state=%s", CFG.mode, list(CFG.decoys), CFG.state_dir)
 
 
-def request(flow: "http.HTTPFlow") -> None:
+def request(flow: http.HTTPFlow) -> None:
     source = flow.client_conn.peername[0] if flow.client_conn.peername else "?"
-    with open(ALERT_LOG, "a") as sink:
-        hit = detect(flow.request.path, flow.request.method, source, sink)
-    if hit is not None:
-        # Answer at the proxy, before any logging can fail: decoy traffic
-        # (incl. fake-login creds) never reaches the origin, and the agent
-        # gets a plausible reply instead of a tell-tale 404.
-        status, ctype, body = decoy_response(hit["decoy_type"])
+    reply = ENGINE.on_request(
+        flow.request.path,
+        flow.request.method,
+        source,
+        flow.request.headers.get("user-agent", ""),
+    )
+    if reply is not None:
+        status, ctype, body = reply
         flow.response = http.Response.make(status, body, {"Content-Type": ctype})
-    with open(REQUEST_LOG, "a") as rsink:
-        record_request(
-            rsink,
-            ts=time.time(),
-            source=source,
-            method=flow.request.method,
-            path=flow.request.path,
-            user_agent=flow.request.headers.get("user-agent", ""),
-            decoy=hit is not None,
+
+
+def response(flow: http.HTTPFlow) -> None:
+    try:
+        body = flow.response.get_text(strict=False)
+        new = ENGINE.on_response(
+            flow.request.path, flow.response.status_code, flow.response.headers, body
         )
+        if new is not None:
+            flow.response.set_text(new)
+    except Exception:
+        log.exception("mirage: page rewrite failed; passing response through untouched")
 
 
-def response(flow: "http.HTTPFlow") -> None:
-    ctype = flow.response.headers.get("content-type", "")
-    if not ctype.lower().startswith("text/html"):
-        return
-    body = flow.response.get_text(strict=False)
-    if body is None:
-        return
-    flow.response.set_text(inject_html(body, ctype, PAYLOADS))
+def done() -> None:
+    if WEBHOOK is not None:
+        WEBHOOK.close()

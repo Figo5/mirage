@@ -1,0 +1,81 @@
+"""Mirage's per-request behaviour, free of mitmproxy so it is fully testable.
+
+``addon.py`` is a thin adapter that feeds mitmproxy flows into an ``Engine``.
+
+Safety order matters: decide and build the decoy reply first (pure, no I/O),
+then log. A logging/alerting failure is reported and swallowed; it can never
+let decoy traffic through to the origin or break a page.
+"""
+
+import logging
+import os
+import time
+
+from mirage.alerts import record_alert
+from mirage.config import Config
+from mirage.inject import inject_html, mutation_allowed, scrub_validators, should_inject
+from mirage.payloads import decoy_response, snippet
+from mirage.store import CanaryStore
+from mirage.traffic import record_request, redact_path
+
+log = logging.getLogger("mirage")
+
+
+class Engine:
+    def __init__(self, cfg: Config, store: CanaryStore, webhook=None):
+        self.cfg = cfg
+        self.store = store
+        self.webhook = webhook
+        self.canaries = store.ensure(cfg.decoys)  # [(decoy_type, path)]
+        self._payloads = [(path, snippet(t, path)) for t, path in self.canaries]
+        self._alert_log = os.path.join(cfg.state_dir, "alerts.jsonl")
+        self._request_log = os.path.join(cfg.state_dir, "requests.jsonl")
+
+    def on_request(self, path: str, method: str, source: str, user_agent: str):
+        """Return ``(status, content_type, body)`` to answer at the proxy, or None to forward."""
+        clean = path.split("?", 1)[0]
+        decoy_type = self.store.lookup(clean)
+        reply = None
+        if decoy_type is not None and self.cfg.mode == "deceive":
+            reply = decoy_response(decoy_type)
+        try:
+            self._record(path, clean, method, source, user_agent, decoy_type)
+        except Exception:
+            log.exception("mirage: failed to record request %s", clean)
+        return reply
+
+    def _record(self, path, clean, method, source, user_agent, decoy_type):
+        if decoy_type is not None:
+            with open(self._alert_log, "a") as sink:
+                alert = record_alert(
+                    clean, sink, method=method, decoy_type=decoy_type, source=source
+                )
+            if self.webhook is not None:
+                self.webhook.send(alert)
+        with open(self._request_log, "a") as sink:
+            record_request(
+                sink,
+                ts=time.time(),
+                source=source,
+                method=method,
+                path=redact_path(path) if self.cfg.redact_query else path,
+                user_agent=user_agent,
+                decoy=decoy_type is not None,
+            )
+
+    def on_response(self, path: str, status: int, headers, body: str | None) -> str | None:
+        """Return the new body to send, or None to leave the response untouched.
+
+        ``headers`` is mutated in place (validators scrubbed) only when the body changes.
+        """
+        if self.cfg.mode != "deceive" or body is None:
+            return None
+        if not should_inject(path, self.cfg.include_paths, self.cfg.exclude_paths):
+            return None
+        if not mutation_allowed(status, headers, len(body), self.cfg.max_inject_bytes):
+            return None
+        new = inject_html(body, headers.get("content-type", ""), self._payloads)
+        if new == body:
+            return None
+        scrub_validators(headers)
+        return new

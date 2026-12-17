@@ -90,3 +90,20 @@ def load_config(path: str | None, env: Mapping[str, str] = os.environ) -> Config
         kw["redact_query"] = alerts["redact_query"]
 
     return Config(**kw)
+
+
+def main(env: Mapping[str, str] = os.environ) -> int:
+    """``python -m mirage.config``: validate the config before the proxy starts."""
+    import sys
+
+    try:
+        cfg = load_config(None, env)
+    except ValueError as e:
+        print(f"mirage: bad config: {e}", file=sys.stderr)
+        return 1
+    print("mirage config ok: " + " ".join(f"{k}={v}" for k, v in vars(cfg).items()))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -74,3 +74,18 @@ redact_query = false
 def test_bad_config_names_the_problem(tmp_path, text, key):
     with pytest.raises(ValueError, match=key.replace(".", r"\.")):
         load_config(_write(tmp_path, text), env={})
+
+
+def test_check_command_exits_nonzero_on_bad_config(tmp_path, capsys):
+    from mirage.config import main
+
+    bad = _write(tmp_path, 'mode = "attack"\n')
+    assert main(env={"MIRAGE_CONFIG": bad}) == 1
+    assert "mode" in capsys.readouterr().err
+
+
+def test_check_command_prints_effective_config(tmp_path, capsys):
+    from mirage.config import main
+
+    assert main(env={"MIRAGE_CONFIG": str(tmp_path / "none.toml")}) == 0
+    assert "mode=deceive" in capsys.readouterr().out

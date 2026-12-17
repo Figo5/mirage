@@ -3,7 +3,12 @@
 import io
 import json
 
-from proxy.traffic import extract_features, record_request
+from proxy.traffic import (
+    extract_features,
+    format_report,
+    record_request,
+    score_sources,
+)
 
 
 def test_record_request_writes_one_json_line():
@@ -81,3 +86,21 @@ def test_single_request_has_no_interval():
     feats = extract_features([_rec(5.0, "a", "/")])
     assert feats["a"]["mean_interval"] is None
     assert feats["a"]["interval_cv"] is None
+
+
+def test_score_sources_labels_each_source():
+    records = [_rec(float(i), "agent", "/internal/apikey/x", decoy=True) for i in range(3)]
+    records += [_rec(float(i) * 0.1, "browser", f"/a{i}.css") for i in range(5)]
+    scored = score_sources(records)
+    assert scored["agent"]["label"] == "ai_agent"
+    assert scored["browser"]["label"] == "human"
+    assert scored["agent"]["reasons"]
+    assert scored["agent"]["features"]["requests"] == 3
+
+
+def test_format_report_shows_source_and_label():
+    scored = {"1.2.3.4": {"label": "ai_agent", "reasons": ["followed 2 decoy link(s)"], "features": {}}}
+    out = format_report(scored)
+    assert "1.2.3.4" in out
+    assert "ai_agent" in out
+    assert "decoy" in out

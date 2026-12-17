@@ -8,6 +8,7 @@ modules (payloads / inject / detect) that this addon orchestrates.
 """
 
 import os
+import time
 
 from mitmproxy import http  # noqa: F401  (loaded by mitmproxy at runtime)
 
@@ -18,6 +19,7 @@ from proxy.payloads import (
     hidden_endpoint_payload,
     prompt_injection_payload,
 )
+from proxy.traffic import record_request
 
 # One canary set for the life of the proxy process.
 PAYLOADS = [
@@ -27,12 +29,23 @@ PAYLOADS = [
 ]
 
 ALERT_LOG = os.environ.get("MIRAGE_ALERT_LOG", "/data/alerts.jsonl")
+REQUEST_LOG = os.environ.get("MIRAGE_REQUEST_LOG", "/data/requests.jsonl")
 
 
 def request(flow: "http.HTTPFlow") -> None:
     source = flow.client_conn.peername[0] if flow.client_conn.peername else "?"
     with open(ALERT_LOG, "a") as sink:
-        detect(flow.request.path, flow.request.method, source, sink)
+        hit = detect(flow.request.path, flow.request.method, source, sink)
+    with open(REQUEST_LOG, "a") as rsink:
+        record_request(
+            rsink,
+            ts=time.time(),
+            source=source,
+            method=flow.request.method,
+            path=flow.request.path,
+            user_agent=flow.request.headers.get("user-agent", ""),
+            decoy=hit is not None,
+        )
 
 
 def response(flow: "http.HTTPFlow") -> None:

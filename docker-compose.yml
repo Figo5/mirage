@@ -13,6 +13,7 @@ services:
     environment:
       - PYTHONPATH=/repo
       - MIRAGE_ALERT_LOG=/repo/results/alerts.jsonl
+      - MIRAGE_REQUEST_LOG=/repo/results/requests.jsonl
     volumes:
       - ./:/repo
     command: >

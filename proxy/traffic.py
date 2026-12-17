@@ -8,6 +8,8 @@ import json
 import statistics
 from typing import Iterable, TextIO
 
+from proxy.classify import classify
+
 _ASSET_SUFFIXES = (
     ".css", ".js", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico",
     ".woff", ".woff2", ".ttf", ".map", ".webp",
@@ -69,3 +71,24 @@ def extract_features(records: Iterable[dict]) -> dict[str, dict]:
             "decoy_hits": sum(bool(r.get("decoy")) for r in recs),
         }
     return feats
+
+
+def score_sources(records: Iterable[dict]) -> dict[str, dict]:
+    """Classify every source: {source: {label, reasons, features}}."""
+    scored = {}
+    for source, feats in extract_features(records).items():
+        label, reasons = classify(feats)
+        scored[source] = {"label": label, "reasons": reasons, "features": feats}
+    return scored
+
+
+def format_report(scored: dict[str, dict]) -> str:
+    """Human-readable per-source verdict."""
+    lines = []
+    for source in sorted(scored):
+        v = scored[source]
+        n = v["features"].get("requests", "?")
+        lines.append(f"{source}  ->  {v['label']}  ({n} reqs)")
+        for r in v["reasons"]:
+            lines.append(f"    - {r}")
+    return "\n".join(lines)

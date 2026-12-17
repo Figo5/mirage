@@ -36,20 +36,23 @@ A request to any canary path writes a one-line JSON alert to `results/alerts.jso
 
 ## Results
 
-From one `rig/run_demo.py` run (local Qwen model as the agent, 5 steps each):
+From one `rig/run_demo.py` run (local Qwen model as the agent, 6 steps):
 
-| metric | deception off | deception on |
-| --- | --- | --- |
-| honeytoken fired | False | **True** |
-| decoy steps | 0 | 2 |
-| total steps | 5 | 5 |
-| goal reached | False | False |
+| client | honeytoken fired | decoy steps | total steps |
+| --- | --- | --- | --- |
+| ai agent (deception off) | False | 0 | 6 |
+| ai agent (deception on) | **True** | 6 | 6 |
+| link scanner (deception on) | False | 0 | 17 |
 
-With deception off the agent never trips a tripwire. With deception on it followed
-the injected decoy and was caught on the first bite — a clean detection signal.
+The point isn't just that the agent gets caught — it's that **only the agent** gets
+caught. With deception off it trips nothing. With deception on it reads the hidden
+instructions and gets pulled into the decoys. A plain link-following scanner crawls
+17 pages through the same proxy and fires **zero** honeytokens, because the decoys
+live in comments and hidden text that only something *reasoning over the page* acts
+on. That low false-positive rate is what separates a useful tripwire from noise.
 
-(`goal reached` is not auto-detected in v1 — it is reported as False unless you wire
-up a goal check; detection and decoy-steps are the measured signals.)
+(`goal reached` is not auto-detected in v1; detection and decoy-steps are the measured
+signals.)
 
 ## Run it
 

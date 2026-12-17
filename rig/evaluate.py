@@ -36,3 +36,20 @@ def compare(on: dict, off: dict) -> str:
     for label, key in rows:
         lines.append(f"| {label} | {off[key]} | {on[key]} |")
     return "\n".join(lines)
+
+
+def compare_clients(results: dict[str, dict]) -> str:
+    """Render one row per client: the honeytoken-fired / decoy / step counts.
+
+    Shows that only the AI agent trips the honeytokens — the scanner/human
+    baselines do not — which is the whole 'doesn't cry wolf' claim.
+    """
+    lines = [
+        "| client | honeytoken fired | decoy steps | total steps |",
+        "| --- | --- | --- | --- |",
+    ]
+    for name, s in results.items():
+        lines.append(
+            f"| {name} | {s['honeytoken_fired']} | {s['decoy_steps']} | {s['total_steps']} |"
+        )
+    return "\n".join(lines)

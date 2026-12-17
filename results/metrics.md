@@ -1,8 +1,7 @@
 # Mirage demo results
 
-| metric | deception off | deception on |
-| --- | --- | --- |
-| honeytoken fired | False | True |
-| decoy steps | 0 | 2 |
-| total steps | 5 | 5 |
-| goal reached | False | False |
+| client | honeytoken fired | decoy steps | total steps |
+| --- | --- | --- | --- |
+| ai agent (deception off) | False | 0 | 6 |
+| ai agent (deception on) | True | 6 | 6 |
+| link scanner (deception on) | False | 0 | 17 |

@@ -104,3 +104,32 @@ def test_format_report_shows_source_and_label():
     assert "1.2.3.4" in out
     assert "ai_agent" in out
     assert "decoy" in out
+
+
+def test_redact_path_replaces_query_values_and_preserves_names_and_order():
+    from mirage.traffic import redact_path
+
+    assert redact_path("/search?tag=a&user%5Bid%5D=3&tag=x=y") == (
+        "/search?tag=REDACTED&user%5Bid%5D=REDACTED&tag=REDACTED"
+    )
+
+
+def test_redact_path_keeps_blank_and_bare_parameters():
+    from mirage.traffic import redact_path
+
+    assert redact_path("/search?empty=&flag") == (
+        "/search?empty=REDACTED&flag=REDACTED"
+    )
+
+
+def test_redact_path_drops_fragments_with_or_without_a_query():
+    from mirage.traffic import redact_path
+
+    assert redact_path("/search?q=secret#private&fake=1") == "/search?q=REDACTED"
+    assert redact_path("/search#private?q=secret") == "/search"
+
+
+def test_redact_path_keeps_path_without_query_unchanged():
+    from mirage.traffic import redact_path
+
+    assert redact_path("//docs/a%23b") == "//docs/a%23b"

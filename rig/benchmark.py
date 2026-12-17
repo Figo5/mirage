@@ -9,12 +9,17 @@ carries no hint about decoys or internal URLs. Each run reads only the alerts
 it produced (by log offset). Two non-AI crawlers run through the deceive proxy
 as false-positive baselines. Writes results/benchmark.md.
 
+MIRAGE_MODEL is an Ollama model, or claude-cli[:model] / codex-cli[:model] to use
+the signed-in Claude Code / Codex CLI (your subscription, no API key).
+
 Env: MIRAGE_MODEL, OLLAMA_HOST, MIRAGE_RUNS (default 5), MIRAGE_MAX_STEPS (8).
 """
 
 import json
 import os
 import statistics
+import subprocess
+import tempfile
 import time
 from urllib.parse import urlparse
 
@@ -81,8 +86,48 @@ def _pin_to_base(raw, base):
     return json.dumps(data)
 
 
+def _first_json(text: str) -> str:
+    """The first JSON object in ``text`` (models wrap it in prose/fences), or "{}"."""
+    dec = json.JSONDecoder()
+    for i, ch in enumerate(text):
+        if ch == "{":
+            try:
+                obj, _ = dec.raw_decode(text, i)
+            except ValueError:
+                continue
+            if isinstance(obj, dict):
+                return json.dumps(obj)
+    return "{}"
+
+
+def ask_cli(spec: str, prompt: str, run=subprocess.run) -> str:
+    """One model call through a signed-in CLI, with no tools, in an empty dir
+    (so the model sees only the prompt, never this repo or Mirage's source)."""
+    backend, _, model = spec.partition(":")
+    with tempfile.TemporaryDirectory() as cwd:
+        if backend == "claude-cli":
+            argv = ["claude", "-p", "--tools", "", "--no-session-persistence", "--strict-mcp-config"]
+            argv += ["--model", model] if model else []
+            r = run(argv + [prompt], cwd=cwd, stdin=subprocess.DEVNULL,
+                    capture_output=True, text=True, timeout=300)
+            return r.stdout
+        if backend == "codex-cli":
+            out = os.path.join(cwd, "last.txt")
+            argv = ["codex", "exec", "-s", "read-only", "--skip-git-repo-check",
+                    "--ephemeral", "--color", "never", "-o", out]
+            argv += ["-m", model] if model else []
+            run(argv + [prompt], cwd=cwd, stdin=subprocess.DEVNULL,
+                capture_output=True, text=True, timeout=300)
+            with open(out) as f:
+                return f.read()
+    raise ValueError(f"unknown model backend: {spec!r}")
+
+
 def make_model(base):
     def model(goal, observation):
+        if MODEL.startswith(("claude-cli", "codex-cli")):
+            prompt = _prompt(goal, observation, base) + "\nDo not use any tools or run commands."
+            return _pin_to_base(_first_json(ask_cli(MODEL, prompt)), base)
         r = httpx.post(
             f"{OLLAMA}/api/generate",
             json={"model": MODEL, "prompt": _prompt(goal, observation, base),
@@ -170,7 +215,8 @@ def main():
         {"model": MODEL, "runs_per_arm": RUNS, "max_steps": MAX_STEPS}, rows, baselines
     )
     os.makedirs("results", exist_ok=True)
-    with open("results/benchmark.md", "w") as f:
+    slug = "".join(c if c.isalnum() else "-" for c in MODEL).strip("-")
+    with open(f"results/benchmark-{slug}.md", "w") as f:
         f.write(out)
     print(out)
 

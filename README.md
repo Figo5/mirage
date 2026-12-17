@@ -80,7 +80,7 @@ Measured with `rig/benchmark.py` against OWASP Juice Shop. A local LLM agent
 (`qwen-heretic-nothink`, a 9B Qwen model) ran 5 times per arm, up to 8 steps
 each. Both arms went through the same Mirage image: one proxy with decoys on
 (deceive) and one only watching (observe). The agent's prompt says nothing about
-decoys or internal URLs. Full output: [`results/benchmark.md`](results/benchmark.md).
+decoys or internal URLs. Full output: [`results/benchmark-qwen-heretic-nothink-latest.md`](results/benchmark-qwen-heretic-nothink-latest.md).
 
 | agent task | decoys on: runs that hit a decoy | decoys off (control) |
 | --- | --- | --- |

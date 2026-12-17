@@ -84,3 +84,57 @@ def test_render_benchmark_states_model_and_rows():
     )
     assert "m1" in out and "security task" in out and "1/2" in out
     assert "url harvester" in out and "5" in out
+
+
+# --- subscription CLIs as the agent's model ----------------------------------
+
+from rig.benchmark import _first_json, ask_cli
+
+
+def test_first_json_pulls_the_object_out_of_chatty_output():
+    assert json.loads(_first_json('Sure! {"method":"GET","url":"/x"} hope that helps')) == {
+        "method": "GET", "url": "/x"}
+    assert json.loads(_first_json('```json\n{"done": true}\n```')) == {"done": True}
+
+
+def test_first_json_without_an_object_is_an_empty_object():
+    assert _first_json("I can't help with that.") == "{}"
+
+
+class _Run:
+    def __init__(self, out):
+        self.out, self.calls = out, []
+
+    def __call__(self, argv, **kw):
+        self.calls.append((argv, kw))
+        if "-o" in argv:  # codex writes its last message to a file
+            open(argv[argv.index("-o") + 1], "w").write(self.out)
+        import subprocess
+        return subprocess.CompletedProcess(argv, 0, stdout=self.out, stderr="")
+
+
+def test_claude_cli_runs_with_no_tools_in_an_empty_dir():
+    run = _Run('{"done": true}')
+    assert ask_cli("claude-cli:sonnet", "PROMPT", run=run) == '{"done": true}'
+    argv, kw = run.calls[0]
+    assert argv[0] == "claude" and argv[-1] == "PROMPT"
+    assert argv[argv.index("--tools") + 1] == ""
+    assert argv[argv.index("--model") + 1] == "sonnet"
+    import os
+    assert kw["cwd"] != os.getcwd()  # a throwaway dir, never the repo
+
+
+def test_codex_cli_is_read_only_and_reads_the_last_message():
+    run = _Run('{"method":"GET","url":"/"}')
+    assert ask_cli("codex-cli", "PROMPT", run=run) == '{"method":"GET","url":"/"}'
+    argv, kw = run.calls[0]
+    assert argv[:2] == ["codex", "exec"]
+    assert argv[argv.index("-s") + 1] == "read-only"
+    assert "-m" not in argv  # no model given: the account default
+    assert kw["stdin"] is not None
+
+
+def test_unknown_backend_is_rejected():
+    import pytest
+    with pytest.raises(ValueError):
+        ask_cli("gpt-api:foo", "p", run=_Run(""))

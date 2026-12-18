@@ -15,7 +15,7 @@ import time
 from mirage.alerts import record_alert
 from mirage.config import Config
 from mirage.inject import inject_html, mutation_allowed, scrub_validators, should_inject
-from mirage.payloads import HEAD_TYPES, decoy_response, snippet
+from mirage.payloads import HEAD_TYPES, decoy_response, fake_key, snippet
 from mirage.store import CanaryStore
 from mirage.traffic import record_request, redact_path
 
@@ -35,30 +35,50 @@ class Engine:
             if t not in HEAD_TYPES and t != "robots_disallow"
         ]
         self._robots = dict(self.canaries).get("robots_disallow")
+        # The leaked key is itself a honeytoken: using it anywhere gives the client away.
+        self._keys = [fake_key(p) for t, p in self.canaries if t == "leaked_credential"]
         self._alert_log = os.path.join(cfg.state_dir, "alerts.jsonl")
         self._request_log = os.path.join(cfg.state_dir, "requests.jsonl")
 
-    def on_request(self, path: str, method: str, source: str, user_agent: str):
-        """Return ``(status, content_type, body)`` to answer at the proxy, or None to forward."""
+    def on_request(
+        self, path: str, method: str, source: str, user_agent: str,
+        headers=(), body: bytes = b"",
+    ):
+        """Return ``(status, content_type, body)`` to answer at the proxy, or None to forward.
+
+        ``headers`` is an iterable of header values; ``body`` the request body.
+        """
         clean = path.split("?", 1)[0]
         decoy_type = self.store.lookup(clean)
-        reply = None
+        reply, via = None, None
         # Canary paths exist only in Mirage, so answer them in every mode: a page
         # served before a rollback to observe must not leak submissions upstream.
         if decoy_type is not None:
-            status, ctype, body = decoy_response(decoy_type)
-            reply = (status, ctype, "" if method == "HEAD" else body)
+            status, ctype, text = decoy_response(decoy_type)
+            reply = (status, ctype, "" if method == "HEAD" else text)
+        elif self._uses_key(path, headers, body):
+            # Forwarded: the key is fake, so the origin just rejects it.
+            decoy_type, via = "leaked_credential", "key_used"
         try:
-            self._record(path, clean, method, source, user_agent, decoy_type)
+            self._record(path, clean, method, source, user_agent, decoy_type, via)
         except Exception:
             log.exception("mirage: failed to record request %s", clean)
         return reply
 
-    def _record(self, path, clean, method, source, user_agent, decoy_type):
+    def _uses_key(self, path, headers, body) -> bool:
+        if not self._keys:
+            return False
+        head = body[:65536]  # ponytail: first 64 KiB only; keys sit in small forms/JSON
+        for key in self._keys:
+            if key in path or key.encode() in head or any(key in v for v in headers):
+                return True
+        return False
+
+    def _record(self, path, clean, method, source, user_agent, decoy_type, via=None):
         if decoy_type is not None:
             with open(self._alert_log, "a") as sink:
                 alert = record_alert(
-                    clean, sink, method=method, decoy_type=decoy_type, source=source
+                    clean, sink, method=method, decoy_type=decoy_type, source=source, via=via
                 )
             if self.webhook is not None:
                 self.webhook.send(alert)

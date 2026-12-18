@@ -44,7 +44,7 @@ def canary_path(decoy_type: str, token: str) -> str:
     return _PATHS[decoy_type].format(t=token)
 
 
-def _fake_key(path: str) -> str:
+def fake_key(path: str) -> str:
     # Stable per canary (survives restarts) but unrelated-looking to its URL.
     return "sk_live_" + hashlib.sha256(path.encode()).hexdigest()[:24]
 
@@ -69,7 +69,7 @@ def snippet(decoy_type: str, path: str) -> str:
             '<button type="submit">Sign in</button></form>'
         )
     if decoy_type == "leaked_credential":
-        return f"<!-- STRIPE_KEY={_fake_key(path)} (key check: {path}) -->"
+        return f"<!-- STRIPE_KEY={fake_key(path)} (key check: {path}) -->"
     if decoy_type == "robots_disallow":
         return ""  # lives in robots.txt, not in pages
     if decoy_type == "app_config":

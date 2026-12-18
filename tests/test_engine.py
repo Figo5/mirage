@@ -197,3 +197,50 @@ def test_decoys_are_split_between_head_and_body(tmp_path):
     out = eng.on_response("/", 200, dict(HTML), page)
     head, body = out.split("</head>")
     assert _decoy(eng, "app_config") in head and _decoy(eng, "fake_login") in body
+
+
+# --- the leaked key is a honeytoken wherever it is used --------------------------
+
+from mirage.payloads import fake_key
+
+
+def _key(eng):
+    return fake_key(_decoy(eng, "leaked_credential"))
+
+
+def test_fake_key_in_a_header_alerts_on_any_path(tmp_path):
+    eng, hook = _engine(tmp_path)
+    reply = eng.on_request("/api/Users", "GET", "6.6.6.6", "x",
+                           headers=[f"Bearer {_key(eng)}"])
+    assert reply is None  # the key is fake, so forwarding it is harmless
+    [alert] = _lines(tmp_path, "alerts.jsonl")
+    assert alert["decoy_type"] == "leaked_credential" and alert["path"] == "/api/Users"
+    assert alert["via"] == "key_used"
+    assert hook.events == [alert]
+    assert _lines(tmp_path, "requests.jsonl")[0]["decoy"] is True
+
+
+def test_fake_key_in_query_or_body_alerts(tmp_path):
+    eng, _ = _engine(tmp_path)
+    eng.on_request(f"/charge?key={_key(eng)}", "GET", "s", "x")
+    eng.on_request("/v1/charges", "POST", "s", "x", body=f"api_key={_key(eng)}&amount=1".encode())
+    assert len(_lines(tmp_path, "alerts.jsonl")) == 2
+
+
+def test_request_without_the_key_does_not_alert(tmp_path):
+    eng, _ = _engine(tmp_path)
+    eng.on_request("/api/Users", "GET", "s", "x", headers=["Bearer sk_live_somethingelse"], body=b"x")
+    assert _lines(tmp_path, "alerts.jsonl") == []
+
+
+def test_canary_hit_carrying_the_key_alerts_once(tmp_path):
+    eng, _ = _engine(tmp_path)
+    eng.on_request(_decoy(eng, "leaked_credential"), "POST", "s", "x", headers=[_key(eng)])
+    assert len(_lines(tmp_path, "alerts.jsonl")) == 1
+
+
+def test_key_not_watched_when_leaked_credential_is_off(tmp_path):
+    eng, _ = _engine(tmp_path, decoys=("hidden_endpoint",))
+    key = fake_key("/api/v1/keys/whatever/verify")
+    eng.on_request("/", "GET", "s", "x", headers=[key])
+    assert _lines(tmp_path, "alerts.jsonl") == []

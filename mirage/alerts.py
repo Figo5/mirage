@@ -13,6 +13,7 @@ def record_alert(
     decoy_type: str,
     source: str,
     ts: float | None = None,
+    via: str | None = None,
 ) -> dict:
     """Build an alert, write it as one JSON line to ``sink``, and return it."""
     alert = {
@@ -22,5 +23,7 @@ def record_alert(
         "decoy_type": decoy_type,
         "source": source,
     }
+    if via:
+        alert["via"] = via
     sink.write(json.dumps(alert) + "\n")
     return alert

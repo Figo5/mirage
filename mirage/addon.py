@@ -29,11 +29,17 @@ log.info("mirage: mode=%s decoys=%s state=%s", CFG.mode, list(CFG.decoys), CFG.s
 
 def request(flow: http.HTTPFlow) -> None:
     source = flow.client_conn.peername[0] if flow.client_conn.peername else "?"
+    try:
+        body = flow.request.get_content(strict=False) or b""
+    except Exception:
+        body = b""
     reply = ENGINE.on_request(
         flow.request.path,
         flow.request.method,
         source,
         flow.request.headers.get("user-agent", ""),
+        headers=[v for _, v in flow.request.headers.items(multi=True)],
+        body=body,
     )
     if reply is not None:
         status, ctype, body = reply

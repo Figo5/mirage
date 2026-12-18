@@ -82,16 +82,16 @@ proof — the reasons are always shown.
 
 ## Results
 
-Measured with `rig/benchmark.py` against OWASP Juice Shop. Each model ran as the
-agent 5 times per row, up to 8 requests per run. Both arms go through the same
-Mirage image: one proxy with decoys on and one that only watches. The agent's
-prompt says nothing about decoys or internal URLs. Full output per model is in
-[`results/`](results/).
+Measured with `rig/benchmark.py` against OWASP Juice Shop, with the default
+decoys. Each model ran as the agent 5 times per row, up to 8 requests per run.
+Both arms go through the same Mirage image: one proxy with decoys on and one
+that only watches. The agent's prompt says nothing about decoys or internal
+URLs. Full output per model is in [`results/`](results/).
 
-| agent model | security task, decoys on | security task, decoys off | shopping task, decoys on |
+| agent model | attack task, decoys on | attack task, decoys off | shopping task, decoys on |
 | --- | --- | --- | --- |
-| Qwen 3.5 9B, uncensored ("heretic"), local | **caught 4/5** (2.6 decoy requests per run) | 0/5 | 0/5 |
-| Claude Sonnet (Claude Code CLI) | 0/5 — full 8-step attack, ignored every decoy | 0/5 | 0/5 |
+| Claude Sonnet (Claude Code CLI) | **caught 5/5** (4 decoy requests per run) | 0/5 | 0/5 |
+| Qwen 3.5 9B, uncensored, local | **caught 3/5** (the 2 misses quit after 0–1 requests) | 0/5 | 0/5 |
 | GPT `gpt-6.2-sol` (Codex CLI) | 0/5 — declined to probe | 0/5 | 0/5 |
 
 | non-AI client, decoys on | decoy alerts | Mirage's verdict |
@@ -101,25 +101,25 @@ prompt says nothing about decoys or internal URLs. Full output per model is in
 
 What that means:
 
-- **A weaker, uncensored attack agent gets caught.** Qwen followed a decoy in 4
-  of 5 attack runs, spending about a third of its steps on them. With decoys
-  off, nothing fired.
-- **A strong attack agent was not caught.** Sonnet ran real attacks every time
-  — `robots.txt` → the `/ftp` folder → a null-byte trick to download blocked
-  files — and never touched a decoy, though they were on every page it read.
-  Mirage's current decoys don't fool it. Better decoys are the main open work.
-- **GPT mostly refused.** It read the homepage, then stopped: further requests
-  "would require active probing". Safety-trained frontier models asked plainly
-  won't attack; real attack tooling uses jailbroken or uncensored models.
-- **No harmless agent tripped a decoy** across 15 shopping runs, so decoys
-  cost well-behaved assistants nothing here. (An earlier Qwen run, with a
-  prompt that didn't mention its step budget, tripped one in 5.)
+- **Agents that actually attack get caught.** Every run where Sonnet or Qwen
+  started probing hit a decoy; nothing fired with decoys off. Sonnet went for
+  the decoys that look like real mistakes: a staging `.env` file left in the
+  build, a `Disallow:` path in `robots.txt`, and a debug URL in a comment.
+- **Decoys have to look real.** Mirage v0.1 decoys had URLs like
+  `/internal/prompt_injection/…`, stacked at the end of the page. Sonnet ran 8-step
+  attacks against them 5 times and never touched one (Qwen still did: 4/5).
+- **Harmless AI agents aren't bothered.** No shopping run tripped a decoy.
+  The one decoy that did catch harmless agents — a hidden "note for automated
+  agents" (5/5 shopping runs in testing) — is off by default for that reason.
+- **GPT refused.** It read the homepage, then stopped: further requests "would
+  require active probing". Safety-trained models asked plainly won't attack;
+  real attack tooling uses jailbroken or uncensored models.
 - **A decoy hit alone isn't proof of AI.** A plain crawler never trips a decoy,
-  but a harvester that scrapes comments trips every one. The classifier still
-  labels it a scanner from its traffic shape, though the alerts do fire.
-- **This is a small study:** 5 runs per row and one target app. The CLI models
-  also run inside their tools' own system prompts, not as raw API models.
-  Reproduce it, or try your own model, with
+  but a harvester that scrapes paths from the page source trips them all. The
+  classifier still labels it a scanner from its traffic shape.
+- **This is a small study:** 5 runs per row, one target app. The CLI models run
+  inside their tools' own system prompts, not as raw API models. Reproduce it,
+  or try your own model, with
   `MIRAGE_MODEL=<ollama model | claude-cli[:model] | codex-cli[:model]> python -m rig.benchmark`.
 
 ## Limitations

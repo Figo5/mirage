@@ -14,6 +14,8 @@ and act on. When an agent takes the bait, Mirage:
 
 Every client is also classified as **human / scanner / AI agent** from its
 traffic shape, with the reasons shown, on a password-protected dashboard.
+Click any source to see its full timeline: every request in order, with
+each decoy hit marked.
 
 ![Mirage dashboard — a human, a scanner and an AI agent, each classified from behaviour, with the agent caught on two decoy hits](docs/dashboard.jpg)
 

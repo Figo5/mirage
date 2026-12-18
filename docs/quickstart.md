@@ -35,7 +35,7 @@ fi
 
 Mirage answers the canary request and records an alert. Open the dashboard and
 sign in with any username and the password you set. The request should appear
-under **Decoy hits**. [Open the local dashboard](http://127.0.0.1:8090/)
+under **Decoy hits**. Click the source's address to see everything it requested, in order. [Open the local dashboard](http://127.0.0.1:8090/)
 
 ## Put your app behind Mirage
 

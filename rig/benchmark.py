@@ -144,7 +144,8 @@ def make_model(base):
                   "stream": False, "format": "json"},
             timeout=180,
         )
-        return _pin_to_base(r.json()["response"], base)
+        # An Ollama error ({"error": ...}) ends this run, not the whole benchmark.
+        return _pin_to_base(_first_json(r.json().get("response", "")), base)
 
     return model
 

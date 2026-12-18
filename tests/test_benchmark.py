@@ -152,3 +152,16 @@ def test_a_cli_call_that_times_out_ends_the_run_instead_of_crashing():
         raise subprocess.TimeoutExpired(argv, 300)
 
     assert _first_json(ask_cli("codex-cli", "p", run=slow)) == "{}"
+
+
+def test_an_ollama_error_ends_the_run_instead_of_crashing(monkeypatch):
+    import httpx
+    from rig import benchmark
+
+    class R:
+        def json(self):
+            return {"error": "model runner has unexpectedly stopped"}
+
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: R())
+    monkeypatch.setattr(benchmark, "MODEL", "qwen:x")
+    assert json.loads(benchmark.make_model("http://localhost:8081")("goal", "obs")) == {}

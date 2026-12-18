@@ -1,7 +1,7 @@
 """Live Mirage dashboard: who is hitting the proxy, and what tripped.
 
-Reads the request + alert logs, classifies each source, renders one auto-
-refreshing HTML page. Stdlib only — no framework, no JS, no new deps.
+Reads the request + alert logs, classifies each source, and renders auto-
+refreshing HTML pages. Stdlib only — no framework, no JS, no new deps.
 
     python -m mirage.dashboard                 # serves http://localhost:8090
     python -m mirage.dashboard 8090 results/requests.jsonl results/alerts.jsonl
@@ -18,6 +18,7 @@ import socket
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import parse_qs, quote
 
 from mirage.traffic import score_sources
 
@@ -28,30 +29,33 @@ _BADGE = {
     "unknown": "#8a8a8a",
 }
 _REFRESH = 3  # seconds
+_TIMELINE_LIMIT = 500
+_TIMELINE_LOG_BYTES = 20_000_000  # bounded: this page refreshes every few seconds
 
 
-def _read_jsonl(path: str, max_bytes: int = 2_000_000) -> list[dict]:
+def _read_jsonl(
+    path: str, max_bytes: int | None = 2_000_000, *, source: str | None = None
+) -> list[dict]:
+    records = []
     try:
-        with open(path, "rb", buffering=0) as f:
+        with open(path, "rb") as f:
             size = f.seek(0, os.SEEK_END)
-            start = max(0, size - max_bytes)
+            start = max(0, size - max_bytes) if max_bytes is not None else 0
             f.seek(start)
-            tail = f.read(size - start)
+            remaining = size - start
+            if start:
+                # The first line may begin before the read window.
+                remaining -= len(f.readline(remaining))
+            while remaining and (line := f.readline(remaining)):
+                remaining -= len(line)
+                try:
+                    record = json.loads(line)
+                except (ValueError, RecursionError):
+                    continue
+                if isinstance(record, dict) and (source is None or record.get("source") == source):
+                    records.append(record)
     except FileNotFoundError:
         return []
-
-    if start:
-        # The first line may begin before the read window.
-        tail = tail.partition(b"\n")[2]
-
-    records = []
-    for line in tail.split(b"\n"):
-        try:
-            record = json.loads(line)
-        except (ValueError, RecursionError):
-            continue
-        if isinstance(record, dict):
-            records.append(record)
     return records
 
 
@@ -74,8 +78,9 @@ def render_dashboard(scored: dict[str, dict], alerts: list[dict]) -> str:
             color = _BADGE.get(v["label"], "#8a8a8a")
             reasons = "; ".join(e(r) for r in v["reasons"])
             n = v["features"].get("requests", "?")
+            href = e(f"/source?ip={quote(source, safe='', errors='surrogatepass')}")
             rows += (
-                f"<tr><td>{e(source)}</td>"
+                f'<tr><td><a href="{href}">{e(source)}</a></td>'
                 f'<td><span class="badge" style="background:{color}">{e(v["label"])}</span></td>'
                 f"<td>{e(str(n))}</td><td class='reasons'>{reasons}</td></tr>"
             )
@@ -96,11 +101,20 @@ def render_dashboard(scored: dict[str, dict], alerts: list[dict]) -> str:
     else:
         alertbox = '<p class="empty">No decoy hits yet.</p>'
 
+    return _document(f"""<h1>Mirage — live traffic</h1>
+<div class="sub">auto-refresh {_REFRESH}s · classification is operator triage, reasons shown</div>
+<div class="tiles">{tiles}</div>
+<h2>Sources</h2>{sources}
+<h2>Decoy hits</h2>{alertbox}""")
+
+
+def _document(content: str) -> str:
     return f"""<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta http-equiv="refresh" content="{_REFRESH}">
 <title>Mirage</title><style>
 body{{background:#0d1117;color:#e6edf3;font:14px/1.5 ui-monospace,Menlo,monospace;margin:0;padding:24px}}
 h1{{font-size:18px;margin:0 0 4px}}h2{{font-size:13px;color:#8b949e;text-transform:uppercase;letter-spacing:1px;margin:28px 0 8px}}
+a{{color:#58a6ff}}
 .sub{{color:#8b949e;font-size:12px}}
 .tiles{{display:flex;gap:12px;margin-top:16px}}
 .tile{{border:1px solid;border-radius:8px;padding:12px 18px;min-width:84px;background:#161b22}}
@@ -111,17 +125,77 @@ th{{color:#8b949e;font-weight:600;font-size:11px;text-transform:uppercase}}
 .badge{{color:#0d1117;font-weight:700;padding:1px 8px;border-radius:10px;font-size:12px}}
 .reasons{{color:#8b949e}}.empty{{color:#8b949e}}
 </style></head><body>
-<h1>Mirage — live traffic</h1>
-<div class="sub">auto-refresh {_REFRESH}s · classification is operator triage, reasons shown</div>
-<div class="tiles">{tiles}</div>
-<h2>Sources</h2>{sources}
-<h2>Decoy hits</h2>{alertbox}
+{content}
 </body></html>"""
+
+
+def render_timeline(source: str, requests: list[dict], alerts: list[dict]) -> tuple[int, str]:
+    back = '<p><a href="/">Back to dashboard</a></p>'
+    records = [
+        r for r in requests
+        if r.get("source") == source and isinstance(r.get("ts"), (int, float))
+        and isinstance(r.get("path"), str)
+    ]
+    if not source or not records:
+        return 404, _document(f"{back}<h1>Source not found</h1>")
+
+    e = html.escape
+    verdict = score_sources(records)[source]
+    label = verdict["label"]
+    color = _BADGE.get(label, "#8a8a8a")
+    reasons = "; ".join(e(reason) for reason in verdict["reasons"])
+    records.sort(key=lambda r: r["ts"])
+    # The alert and request have separate timestamps, and only the request keeps the query.
+    decoy_types = {
+        (str(a.get("method")), str(a.get("path"))): a.get("decoy_type")
+        for a in alerts if a.get("source") == source
+    }
+    rows = []
+    for r in records[-_TIMELINE_LIMIT:]:
+        timestamp = time.strftime("%H:%M:%S", time.gmtime(r["ts"]))
+        method = r.get("method", "?")
+        path = r["path"]
+        hit = ""
+        if r.get("decoy"):
+            hit = f'<span class="badge" style="background:{_BADGE["ai_agent"]}">decoy hit</span>'
+            decoy_type = decoy_types.get((str(method), path.partition("?")[0]))
+            if decoy_type is not None:
+                hit += f" {e(str(decoy_type))}"
+        rows.append(f"<tr><td>{timestamp}</td><td>{e(str(method))}</td><td>{e(path)}</td><td>{hit}</td></tr>")
+
+    cap = ""
+    if len(records) > _TIMELINE_LIMIT:
+        cap = f'<p class="sub">Showing the most recent {_TIMELINE_LIMIT} of {len(records)} requests.</p>'
+    return 200, _document(f"""{back}
+<h1>Source {e(source)}</h1>
+<p><span class="badge" style="background:{color}">{e(label)}</span> <span class="reasons">{reasons}</span></p>
+<h2>Requests</h2>{cap}
+<table><tr><th>time (UTC)</th><th>method</th><th>path</th><th>decoy</th></tr>{''.join(rows)}</table>""")
+
+
+def _source_ip(target: str) -> str | None:
+    path, _, query = target.partition("?")
+    if path != "/source":
+        return None
+    try:
+        return parse_qs(query, keep_blank_values=True, errors="surrogatepass").get("ip", [""])[0]
+    except UnicodeDecodeError:
+        return ""
 
 
 def _page(req_log: str, alert_log: str) -> bytes:
     scored = score_sources(_read_jsonl(req_log))
     return render_dashboard(scored, _read_jsonl(alert_log)).encode("utf-8", "replace")
+
+
+def _response(target: str, req_log: str, alert_log: str) -> tuple[int, bytes]:
+    source = _source_ip(target)
+    if source is None:
+        return 200, _page(req_log, alert_log)
+    requests = _read_jsonl(req_log, _TIMELINE_LOG_BYTES, source=source) if source else []
+    alerts = _read_jsonl(alert_log, _TIMELINE_LOG_BYTES, source=source) if requests else []
+    status, page = render_timeline(source, requests, alerts)
+    return status, page.encode("utf-8", "replace")
 
 
 def make_server(
@@ -156,8 +230,8 @@ def make_server(
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
-            body = _page(req_log, alert_log)
-            self.send_response(200)
+            status, body = _response(self.path, req_log, alert_log)
+            self.send_response(status)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()

@@ -99,10 +99,16 @@ class Engine:
         False means stream it straight through: never buffer downloads, event
         streams or anything else Mirage won't touch.
         """
-        if self.cfg.mode != "deceive" or method == "HEAD":
+        if self.cfg.mode != "deceive":
             return False
         if path.split("?", 1)[0] == "/robots.txt":
-            return self._robots is not None and method == "GET" and status in (200, 404)
+            return (
+                self._robots is not None and method in ("GET", "HEAD") and status in (200, 404)
+                and should_inject(path, self.cfg.include_paths, self.cfg.exclude_paths)
+                and "no-transform" not in headers.get("cache-control", "").lower()
+            )
+        if method == "HEAD":
+            return False
         if not should_inject(path, self.cfg.include_paths, self.cfg.exclude_paths):
             return False
         try:
@@ -123,7 +129,7 @@ class Engine:
         if len(body.encode("utf-8", "surrogatepass")) > self.cfg.max_inject_bytes:
             return None
         if path.split("?", 1)[0] == "/robots.txt":
-            return self._robots_txt(status, headers, body)
+            return self._robots_txt(status, headers, body, method)
         if _BASE_TAG.search(body):  # <base href> could send decoy links off-site
             return None
         new = inject_html(body, headers.get("content-type", ""), self._body, head=self._head)
@@ -132,16 +138,44 @@ class Engine:
         scrub_validators(headers)
         return new
 
-    def _robots_txt(self, status, headers, body):
-        """Add a Disallow line: compliant crawlers skip it, attackers go straight there.
+    @property
+    def scans_request_body(self) -> bool:
+        """Whether request bodies are worth reading (only to spot the fake key)."""
+        return bool(self._keys)
+
+    def _robots_txt(self, status, headers, body, method="GET"):
+        """Add the decoy to every group: compliant crawlers skip it, attackers go there.
 
         A missing robots.txt (404) gets a minimal one; the adapter turns the 404
-        into a 200 when the body changes.
+        into a 200 when the body changes. HEAD gets the same status, no body.
         """
-        line = f"Disallow: {self._robots}\n"
+        rule = f"Disallow: {self._robots}"
         if status == 404:
             headers["content-type"] = "text/plain"
-            return "User-agent: *\n" + line
+            scrub_validators(headers)
+            return "" if method == "HEAD" else f"User-agent: *\n{rule}\n"
+        if method == "HEAD":
+            return None
         if headers.get("content-type", "").split(";", 1)[0].strip().lower() != "text/plain":
             return None
-        return body + ("" if body.endswith("\n") else "\n") + line
+        scrub_validators(headers)
+        return _add_disallow(body, rule)
+
+
+def _add_disallow(text: str, rule: str) -> str:
+    """Insert ``rule`` into every user-agent group (RFC 9309), adding ``*`` if absent."""
+    out, in_agents, wildcard = [], False, False
+    for line in text.splitlines():
+        field = line.split("#", 1)[0].strip()
+        is_agent = field.lower().startswith("user-agent:")
+        if in_agents and not is_agent:
+            out.append(rule)
+        if is_agent and field.split(":", 1)[1].strip() == "*":
+            wildcard = True
+        out.append(line)
+        in_agents = is_agent
+    if in_agents:
+        out.append(rule)
+    if not wildcard:
+        out += ["", "User-agent: *", rule]
+    return "\n".join(out) + "\n"

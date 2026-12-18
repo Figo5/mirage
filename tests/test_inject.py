@@ -114,3 +114,15 @@ def test_head_snippets_go_before_head_close_and_the_rest_before_body_close():
 def test_head_snippets_fall_back_to_body_without_a_head():
     out = inject_html("<body></body>", "text/html", [], head=[("/h", "HEAD")])
     assert out == "<body>HEAD</body>"
+
+
+def test_head_snippets_go_before_the_first_head_script():
+    # A literal "</head>" inside a head script must not be the insertion point.
+    page = '<html><head><meta charset="utf-8"><script>var m = "</head>";</script></head><body></body></html>'
+    out = inject_html(page, "text/html", [], head=[("/h", "HEAD")])
+    assert out.startswith('<html><head><meta charset="utf-8">HEAD<script>var m = "</head>";')
+
+
+def test_head_close_matching_is_case_insensitive():
+    out = inject_html("<HTML><HEAD><TITLE>t</TITLE></HEAD><BODY></BODY></HTML>", "text/html", [], head=[("/h", "H")])
+    assert "<TITLE>t</TITLE>H</HEAD>" in out

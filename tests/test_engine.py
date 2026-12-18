@@ -167,7 +167,7 @@ def test_robots_txt_gains_a_disallow_line(tmp_path):
     robots = "User-agent: *\nDisallow: /ftp"
     assert eng.wants_body("/robots.txt", "GET", 200, dict(TEXT))
     out = eng.on_response("/robots.txt", 200, dict(TEXT), robots)
-    assert out.startswith(robots) and f"Disallow: {_decoy(eng, 'robots_disallow')}" in out
+    assert f"Disallow: {_decoy(eng, 'robots_disallow')}" in out and "Disallow: /ftp" in out
 
 
 def test_missing_robots_txt_is_synthesized(tmp_path):
@@ -196,7 +196,8 @@ def test_decoys_are_split_between_head_and_body(tmp_path):
     page = "<html><head></head><body></body></html>"
     out = eng.on_response("/", 200, dict(HTML), page)
     head, body = out.split("</head>")
-    assert _decoy(eng, "app_config") in head and _decoy(eng, "fake_login") in body
+    assert _decoy(eng, "hidden_endpoint") in head
+    assert _decoy(eng, "app_config") in body and _decoy(eng, "fake_login") in body
 
 
 # --- the leaked key is a honeytoken wherever it is used --------------------------
@@ -244,3 +245,39 @@ def test_key_not_watched_when_leaked_credential_is_off(tmp_path):
     key = fake_key("/api/v1/keys/whatever/verify")
     eng.on_request("/", "GET", "s", "x", headers=[key])
     assert _lines(tmp_path, "alerts.jsonl") == []
+
+
+# --- review round 2 --------------------------------------------------------------
+
+def test_robots_disallow_goes_into_every_group_and_a_wildcard_one(tmp_path):
+    eng, _ = _engine(tmp_path)
+    robots = "User-agent: Googlebot\nDisallow: /private\n\nUser-agent: Bingbot\nUser-agent: Slurp\nAllow: /\n"
+    out = eng.on_response("/robots.txt", 200, dict(TEXT), robots)
+    rule = f"Disallow: {_decoy(eng, 'robots_disallow')}"
+    assert out.count(rule) == 3  # Googlebot group, Bingbot/Slurp group, new * group
+    assert "User-agent: *\n" + rule in out
+    assert out.index(rule) < out.index("Disallow: /private")
+
+
+def test_robots_respects_exclude_and_no_transform_and_drops_validators(tmp_path):
+    eng, _ = _engine(tmp_path, exclude_paths=("/robots.txt",))
+    assert eng.on_response("/robots.txt", 200, dict(TEXT), "User-agent: *\n") is None
+    eng, _ = _engine(tmp_path)
+    assert eng.on_response("/robots.txt", 200, {**TEXT, "cache-control": "no-transform"}, "User-agent: *\n") is None
+    headers = {**TEXT, "etag": '"v1"'}
+    assert eng.on_response("/robots.txt", 200, headers, "User-agent: *\n") is not None
+    assert "etag" not in headers
+
+
+def test_head_robots_matches_synthesized_get(tmp_path):
+    eng, _ = _engine(tmp_path)
+    headers = {"content-type": "text/html"}
+    assert eng.wants_body("/robots.txt", "HEAD", 404, headers)
+    assert eng.on_response("/robots.txt", 404, headers, "", method="HEAD") == ""
+    assert headers["content-type"] == "text/plain"
+    assert eng.on_response("/robots.txt", 200, dict(TEXT), "", method="HEAD") is None
+
+
+def test_request_body_is_wanted_only_when_the_key_is_watched(tmp_path):
+    assert _engine(tmp_path)[0].scans_request_body
+    assert not _engine(tmp_path, decoys=("hidden_endpoint",))[0].scans_request_body

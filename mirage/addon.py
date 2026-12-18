@@ -29,10 +29,11 @@ log.info("mirage: mode=%s decoys=%s state=%s", CFG.mode, list(CFG.decoys), CFG.s
 
 def request(flow: http.HTTPFlow) -> None:
     source = flow.client_conn.peername[0] if flow.client_conn.peername else "?"
-    try:
-        body = flow.request.get_content(strict=False) or b""
-    except Exception:
-        body = b""
+    # Raw bytes only, first 64 KiB, and only when the fake key is watched:
+    # never decompress uploads (a small gzip can expand to gigabytes).
+    body = b""
+    if ENGINE.scans_request_body and "content-encoding" not in flow.request.headers:
+        body = (flow.request.raw_content or b"")[:65536]
     reply = ENGINE.on_request(
         flow.request.path,
         flow.request.method,

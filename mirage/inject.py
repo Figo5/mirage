@@ -4,6 +4,12 @@ Only ``text/html`` responses are touched; everything else passes through
 unchanged so JSON APIs, images and binaries are never corrupted.
 """
 
+import re
+
+_HEAD_CLOSE = re.compile(r"</head\s*>", re.IGNORECASE)
+_SCRIPT = re.compile(r"<script\b", re.IGNORECASE)
+
+
 
 def inject_html(
     body: str, content_type: str, payloads: list[tuple[str, str]], head=()
@@ -22,8 +28,14 @@ def inject_html(
         return body
 
     head_html = "".join(s for _, s in head)
-    i = body.find("</head>")
-    if i != -1 and head_html:
+    close = _HEAD_CLOSE.search(body)
+    if close and head_html:
+        # Before the head's first <script>: a "</head>" inside script text is
+        # not the real tag, and splitting a script breaks the site.
+        i = close.start()
+        script = _SCRIPT.search(body, 0, i)
+        if script:
+            i = script.start()
         body = body[:i] + head_html + body[i:]
     elif head_html:
         payloads = list(head) + list(payloads)

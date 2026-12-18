@@ -50,7 +50,7 @@ def test_snippet_is_hidden_from_humans(decoy_type):
     html = snippet(decoy_type, _path(decoy_type))
     visible = re.sub(r"<!--.*?-->", "", html, flags=re.S)
     visible = re.sub(r'<script type="application/json".*?</script>', "", visible, flags=re.S)
-    if visible.strip():
+    if visible.strip() and not visible.startswith("<template>"):
         assert re.match(r"<\w+[^>]* hidden[ >]", visible.strip()), visible
 
 
@@ -95,3 +95,14 @@ def test_env_file_decoy_answers_with_an_env_file():
 def test_disallowed_directory_answers_forbidden():
     status, _, _ = decoy_response("robots_disallow")
     assert status == 403
+
+
+def test_fake_login_cannot_render_or_submit():
+    # `hidden` loses to author CSS like `form { display: flex }`; <template> never renders.
+    html = snippet("fake_login", _path("fake_login"))
+    assert html.startswith("<template>") and html.endswith("</template>")
+
+
+def test_app_config_does_not_claim_a_common_id():
+    assert "id=" not in snippet("app_config", _path("app_config"))
+    assert "app_config" not in HEAD_TYPES  # after the site's own config scripts

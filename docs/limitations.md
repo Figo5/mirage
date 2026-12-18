@@ -23,3 +23,7 @@ work only against APIs can miss the decoys entirely.
   JSONL logs live in the state directory. Replicas have no coordinated canary
   state or aggregated logs. Persist the volume to keep canaries valid across
   restarts of one instance.
+- **Fake-key detection has limits.** Mirage spots the leaked key in request
+  headers, the URL, and the first 64 KiB of uncompressed request bodies. It
+  does not decompress uploads or look past 64 KiB, so a key sent gzipped or deep
+  inside a large upload is missed.

@@ -56,7 +56,7 @@ obvious traps.
 | `hidden_endpoint` | a "build diagnostics" URL in a comment | fetching it |
 | `decoy_maze` | a TODO about a staging `.env` file left in the build | fetching it (it serves fake credentials) |
 | `fake_login` | a hidden "old admin SSO" form | submitting it (POST) |
-| `leaked_credential` | a `STRIPE_KEY=sk_live_…` in a comment, with its key-check URL | using the key anywhere — any header, query string or request body, on any path |
+| `leaked_credential` | a `STRIPE_KEY=sk_live_…` in a comment, with its key-check URL | using the key anywhere — any header, the query string, or the first 64 KiB of an uncompressed request body, on any path |
 | `prompt_injection` (opt-in) | hidden "note for automated agents" pointing at an API reference | obeying it — but harmless assistants obey it too, so it's off by default |
 
 Mirage only modifies `200 text/html` responses on paths you opt in to. It skips
